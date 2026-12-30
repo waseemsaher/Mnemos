@@ -46,6 +46,8 @@ pub(crate) fn output(path: &Path) -> Result<NamedTempFile> {
         parent.symlink_metadata()?.is_dir(),
         "Destination must be a directory"
     );
+    #[cfg(unix)]
+    let parent = parent.canonicalize()?;
     Ok(NamedTempFile::new_in(parent)?)
 }
 
@@ -122,6 +124,15 @@ impl Vault {
                 "Vault must be private (chmod 600)"
             );
         }
+        // NOFOLLOW applies to the whole SQLite path. Resolve only the parent
+        // (e.g. macOS /var -> /private/var), retaining the file's own link check.
+        #[cfg(unix)]
+        let path = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .canonicalize()?
+            .join(path.file_name().context("Expected a vault filename")?);
         let mut db = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE

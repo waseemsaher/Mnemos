@@ -217,3 +217,24 @@ fn rejects_unsafe_files() -> Result<()> {
     assert!(Vault::open(&path, PASS).is_err());
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn accepts_os_directory_alias_but_never_a_linked_vault() -> Result<()> {
+    use std::os::unix::fs::symlink;
+    let root = tempdir()?;
+    let real = root.path().join("private");
+    fs::create_dir_all(real.join("tmp"))?;
+    let alias = root.path().join("var");
+    symlink(&real, &alias)?;
+    let via_alias = alias.join("tmp/demo.vault");
+    let mut vault = Vault::create(&via_alias, PASS)?;
+    vault.execute(json!({"op":"backup","path":alias.join("tmp/copy")}))?;
+    drop(vault);
+    Vault::open(&real.join("tmp/demo.vault"), PASS)?;
+    Vault::restore(&alias.join("tmp/copy"), &alias.join("tmp/restored"), PASS)?;
+    let link = alias.join("tmp/link");
+    symlink(&via_alias, &link)?;
+    assert!(Vault::open(&link, PASS).is_err());
+    Ok(())
+}

@@ -48,7 +48,7 @@ mod json;
 mod markdown;
 mod providers;
 
-pub use archive::{import_legacy, is_protected};
+pub use archive::{CheckedZip, import_legacy, is_protected};
 
 use anyhow::{Result, bail, ensure};
 use std::fs::{File, OpenOptions};
@@ -233,4 +233,22 @@ fn parse_reader(
         }
         _ => json::stream(format, title, input, emit),
     }
+}
+
+/// Read one explicit regular file without accepting a link or special device.
+/// Reject truncation and growth to avoid importing a partial attachment.
+pub fn read_attachment(path: &Path) -> Result<Vec<u8>> {
+    let file = open_file(path)?;
+    let len = file.metadata()?.len();
+    ensure!(
+        len <= MAX_CONVERSATION_BYTES as u64,
+        "Attachment exceeds 128 MiB"
+    );
+    let mut bytes = Vec::with_capacity(len as usize);
+    file.take(len + 1).read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 == len,
+        "Attachment changed while reading"
+    );
+    Ok(bytes)
 }

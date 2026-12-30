@@ -1,10 +1,10 @@
-use crate::{Vault, retrieval::normalize, storage::regular};
+use crate::{Vault, retrieval::normalize};
 use anyhow::{Context, Result, ensure};
 use mnemos_importers::{Conversation, Entry, Message};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{fs::File, io::Read, path::Path};
+use std::path::Path;
 
 const MAX_FILE: u64 = 128 << 20;
 
@@ -313,13 +313,7 @@ impl Vault {
             if format != "file" {
                 return mnemos_importers::import_export(path, format, emit);
             }
-            let size = regular(path)?;
-            ensure!(size <= MAX_FILE, "Attachment exceeds 128 MiB");
-            let mut bytes = Vec::with_capacity(size as usize);
-            File::open(path)?
-                .take(MAX_FILE + 1)
-                .read_to_end(&mut bytes)?;
-            ensure!(size == bytes.len() as u64, "Attachment size changed");
+            let bytes = mnemos_importers::read_attachment(path)?;
             let name = path
                 .file_name()
                 .and_then(|n| n.to_str())

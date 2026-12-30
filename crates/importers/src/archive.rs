@@ -423,3 +423,30 @@ pub fn import_legacy(path: &Path, mut emit: impl FnMut(Entry) -> Result<()>) -> 
     }
     Ok(())
 }
+
+/// A single validated archive handle for Mnemos data-portability formats.
+/// Member names are lookup keys and must never become filesystem destinations.
+pub struct CheckedZip {
+    zip: Archive,
+    members: Members,
+}
+
+impl CheckedZip {
+    /// Validate the central directory, member metadata and paths without extraction.
+    pub fn open(path: &Path) -> Result<Self> {
+        let (zip, members) = inspect(BufReader::new(open_file(path)?))?;
+        Ok(Self { zip, members })
+    }
+
+    /// Non-directory names only, in a stable order.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.members.keys().map(String::as_str)
+    }
+
+    /// Read a single member, checking length and ZIP CRC. The caller must also
+    /// verify any application-specific inventory checksum.
+    pub fn read(&mut self, path: &str, limit: usize) -> Result<Vec<u8>> {
+        let index = self.members.get(path).context("Missing ZIP member")?;
+        bytes(&mut self.zip, *index, limit.min(MAX_CONVERSATION_BYTES))
+    }
+}
