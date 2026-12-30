@@ -4,7 +4,7 @@ ignore = []
 [licenses]
 allow = [
   "Apache-2.0", "MIT", "BSD-3-Clause", "Unicode-3.0", "Zlib", "MPL-2.0",
-  "blessing", "WTFPL"
+  "blessing", "WTFPL", "Apache-2.0 WITH LLVM-exception"
 ]
 confidence-threshold = 0.93
 

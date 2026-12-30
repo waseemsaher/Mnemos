@@ -1,0 +1,264 @@
+//! Ollama over a fixed numeric loopback address. No DNS hostname, auth,
+//! proxies, redirects, model installation or remote fallback.
+use crate::{
+    Approved, Capability, Embeddings, Failure, LocalProvider, ProviderResult, TextGeneration,
+    Transfer,
+};
+use anyhow::{Result, ensure};
+use mnemos_core::looks_sensitive;
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::json;
+use std::time::Duration;
+use ureq::Agent;
+
+pub struct Ollama {
+    model: String,
+    base: String,
+    timeout: Duration,
+}
+
+fn valid_tag(value: &str) -> bool {
+    let safe = |part: &str| {
+        part.as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    value.len() <= 128
+        && !value.contains("..")
+        && !value.to_ascii_lowercase().contains("cloud")
+        && value
+            .split_once(':')
+            .is_some_and(|(name, tag)| safe(name) && safe(tag))
+}
+
+fn failure(error: ureq::Error) -> Failure {
+    match error {
+        ureq::Error::Timeout(_) => Failure::Timeout,
+        ureq::Error::Io(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ) =>
+        {
+            Failure::Timeout
+        }
+        ureq::Error::BodyExceedsLimit(_) => Failure::InvalidReply,
+        _ => Failure::Unavailable,
+    }
+}
+
+#[derive(Deserialize)]
+struct Cloud {
+    disabled: bool,
+}
+#[derive(Deserialize)]
+struct Status {
+    cloud: Cloud,
+}
+#[derive(Deserialize)]
+struct Tags {
+    models: Vec<Model>,
+}
+#[derive(Deserialize)]
+struct Model {
+    name: String,
+    model: Option<String>,
+    size: u64,
+    digest: String,
+    remote_model: Option<String>,
+    remote_host: Option<String>,
+    capabilities: Option<Vec<String>>,
+}
+#[derive(Deserialize)]
+struct Generated {
+    error: Option<String>,
+    model: String,
+    response: String,
+    done: bool,
+}
+#[derive(Deserialize)]
+struct Embedded {
+    error: Option<String>,
+    model: String,
+    embeddings: Vec<Vec<f32>>,
+}
+
+impl Ollama {
+    /// Construct a configuration only. All calls are opt-in and require a trusted
+    /// local Ollama server with cloud features explicitly disabled.
+    pub fn new(model: String, port: u16, timeout: Duration) -> Result<Self> {
+        ensure!(
+            valid_tag(&model),
+            "Use a local name:tag without paths or cloud markers"
+        );
+        ensure!(port >= 1024, "Use a nonprivileged loopback port");
+        ensure!(
+            (Duration::from_millis(50)..=Duration::from_secs(120)).contains(&timeout),
+            "Timeout must be between 50 milliseconds and 120 seconds"
+        );
+        Ok(Self {
+            model,
+            base: format!("http://127.0.0.1:{port}"),
+            timeout,
+        })
+    }
+
+    fn request<T: DeserializeOwned>(
+        &self,
+        path: &'static str,
+        transfer: Option<Approved<'_>>,
+        limit: u64,
+    ) -> ProviderResult<T> {
+        let url = format!("{}{path}", self.base);
+        let timeout = if transfer.is_some() {
+            self.timeout
+        } else {
+            self.timeout.min(Duration::from_secs(2))
+        };
+        let agent: Agent = Agent::config_builder()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_global(Some(timeout))
+            .timeout_connect(Some(timeout.min(Duration::from_secs(1))))
+            .max_response_header_size(16 * 1024)
+            .user_agent("Mnemos-Local")
+            .build()
+            .into();
+        let mut response = if let Some(approved) = transfer {
+            let request = approved.transfer();
+            if request.target != url || request.body["model"] != self.model {
+                return Err(Failure::InvalidReply);
+            }
+            let body = serde_json::to_vec(&request.body).map_err(|_| Failure::InvalidReply)?;
+            agent
+                .post(&url)
+                .header("Content-Type", "application/json")
+                .send(&body[..])
+        } else {
+            agent.get(&url).call()
+        }
+        .map_err(failure)?;
+        if response.status() != 200 {
+            return Err(Failure::Unavailable);
+        }
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(limit)
+            .read_to_vec()
+            .map_err(failure)?;
+        serde_json::from_slice(&bytes).map_err(|_| Failure::InvalidReply)
+    }
+}
+
+impl LocalProvider for Ollama {
+    fn preflight(&self, capability: Capability) -> ProviderResult<()> {
+        let status: Status = self.request("/api/status", None, 4096)?;
+        if !status.cloud.disabled {
+            return Err(Failure::CloudPolicyUnverified);
+        }
+        let tags: Tags = self.request("/api/tags", None, 1024 * 1024)?;
+        let mut matches = tags.models.iter().filter(|model| model.name == self.model);
+        let model = matches.next().ok_or(Failure::ModelUnavailable)?;
+        let capability = if capability == Capability::Embed {
+            "embedding"
+        } else {
+            "completion"
+        };
+        let digest = model
+            .digest
+            .strip_prefix("sha256:")
+            .unwrap_or(&model.digest);
+        if matches.next().is_some()
+            || model.size == 0
+            || model.remote_model.is_some()
+            || model.remote_host.is_some()
+            || model.model.as_ref().is_some_and(|id| id != &self.model)
+            || model
+                .capabilities
+                .as_ref()
+                .is_some_and(|caps| !caps.iter().any(|c| c == capability))
+            || digest.len() != 64
+            || !digest.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(Failure::ModelUnavailable);
+        }
+        Ok(())
+    }
+}
+
+impl TextGeneration for Ollama {
+    fn generation_request(&self, instructions: &str, prompt: &str) -> Transfer {
+        Transfer {
+            target: format!("{}/api/generate", self.base),
+            body: json!({
+                "model":self.model, "stream":false, "system":instructions, "prompt":prompt,
+                "keep_alive":0, "options":{"num_predict":256, "temperature":0}
+            }),
+        }
+    }
+
+    fn generate(&self, approved: Approved<'_>) -> ProviderResult<String> {
+        let answer: Generated = self.request("/api/generate", Some(approved), 256 * 1024)?;
+        if answer.error.is_some()
+            || answer.model != self.model
+            || !answer.done
+            || answer.response.trim().is_empty()
+            || answer.response.len() > 16 * 1024
+        {
+            return Err(Failure::InvalidReply);
+        }
+        if looks_sensitive(&answer.response) {
+            return Err(Failure::SensitiveReply);
+        }
+        Ok(answer.response)
+    }
+}
+
+impl Embeddings for Ollama {
+    fn embedding_request(&self, inputs: &[&str]) -> Transfer {
+        Transfer {
+            target: format!("{}/api/embed", self.base),
+            body: json!({
+                "model":self.model, "input":inputs, "keep_alive":0, "truncate":false
+            }),
+        }
+    }
+
+    fn embed(&self, approved: Approved<'_>) -> ProviderResult<Vec<Vec<f32>>> {
+        let result: Embedded = self.request("/api/embed", Some(approved), 2 * 1024 * 1024)?;
+        if result.error.is_some() || result.model != self.model {
+            return Err(Failure::InvalidReply);
+        }
+        Ok(result.embeddings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_simple_local_tags() {
+        assert!(valid_tag("gemma4:latest"));
+        assert!(valid_tag("sample-embed:1.0_q4"));
+        for name in [
+            "model",
+            "name:",
+            "x:cloud",
+            "a:1-Cloud",
+            "x:a:b",
+            "host/a:b",
+            "file:///path:b",
+            "./x:y",
+            "x:...z",
+            "x:1\n",
+            "x:q?source=remote",
+        ] {
+            assert!(!valid_tag(name));
+        }
+    }
+}
