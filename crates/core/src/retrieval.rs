@@ -146,7 +146,85 @@ fn restrictions(client: &str, kind: &str) -> String {
           ))))")
 }
 
+// FTS5's global inverse document frequencies can otherwise move a visible
+// result up or down when a different client adds hidden documents. Use the
+// main index only to find candidates, then score a bounded authorized corpus.
+// Long matches outside the scoring prefix stay reachable as unscored hits.
+fn scoped_ranked(
+    db: &Connection,
+    s: &Selection<'_>,
+    expression: &str,
+    client: &str,
+) -> Result<Vec<i64>> {
+    let filter = restrictions("?4", "?5");
+    let sql = format!(
+        "SELECT i.rowid,substr(m.content,1,4096),c.title,coalesce(x.tags,''),
+           coalesce(x.pinned,0),coalesce(x.status IN ('confirmed','decided'),0)
+        FROM share_idx i
+        CROSS JOIN messages m ON m.id=i.rowid
+        CROSS JOIN conversations c ON c.id=m.conversation
+        LEFT JOIN memories x ON x.id=c.id
+        WHERE share_idx MATCH ?1 AND c.project=?2 AND c.sensitive=0
+          AND (?3 IS NULL OR c.id=?3)
+          AND (x.id IS NULL OR (x.status NOT IN ('outdated','inferred','suggested')
+                 AND (x.expires IS NULL OR x.expires>unixepoch())))
+          {filter}
+        ORDER BY i.rowid DESC LIMIT 256"
+    );
+    let mut candidates = db.prepare_cached(&sql)?;
+    let mut eligible = candidates.query(params![
+        expression,
+        s.project,
+        s.conversation,
+        client,
+        s.kind
+    ])?;
+    let mut items = Vec::new();
+    let mut index = Connection::open_in_memory()?;
+    index.execute_batch(
+        "PRAGMA temp_store=MEMORY;
+        CREATE VIRTUAL TABLE permitted USING fts5(body,title,content='');",
+    )?;
+    let tx = index.transaction()?;
+    {
+        let mut write = tx.prepare("INSERT INTO permitted(rowid,body,title) VALUES(?,?,?)")?;
+        while let Some(row) = eligible.next()? {
+            let id: i64 = row.get(0)?;
+            let title = normalize(&format!(
+                "{} {}",
+                row.get_ref(2)?.as_str()?,
+                row.get_ref(3)?.as_str()?
+            ));
+            let body = normalize(row.get_ref(1)?.as_str()?);
+            items.push((id, row.get::<_, bool>(4)?, row.get::<_, bool>(5)?, 0.0_f64));
+            write.execute(params![items.len() as i64, body, title])?;
+        }
+    }
+    tx.commit()?;
+    let mut scores =
+        index.prepare("SELECT rowid,bm25(permitted,1,2) FROM permitted WHERE permitted MATCH ?")?;
+    let mut rows = scores.query([expression])?;
+    while let Some(row) = rows.next()? {
+        let n = row.get::<_, u32>(0)? as usize;
+        items[n - 1].3 = row.get(1)?;
+    }
+    items.sort_unstable_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| a.3.total_cmp(&b.3))
+            .then_with(|| b.2.cmp(&a.2))
+            .then_with(|| b.0.cmp(&a.0))
+    });
+    Ok(items
+        .into_iter()
+        .map(|item| item.0)
+        .take(s.limit as usize)
+        .collect())
+}
+
 fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i64>> {
+    if let Some(client) = s.client {
+        return scoped_ranked(db, s, expression, client);
+    }
     let mut select=String::from(
         "SELECT i.rowid AS id, bm25(share_idx,1,2) AS score FROM share_idx i
          CROSS JOIN messages m ON m.id=i.rowid CROSS JOIN conversations c ON c.id=m.conversation
@@ -155,7 +233,6 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
          AND (?10=0 OR x.id IS NULL OR (x.status NOT IN ('outdated','inferred','suggested') AND (x.expires IS NULL OR x.expires>unixepoch())))
          AND (?2 IS NULL OR c.project=?2)
          AND (?3 IS NULL OR c.id=?3) AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)");
-    select.push_str(&restrictions("?11", "?12"));
     if !s.shareable_only {
         select.push_str(
             " UNION ALL SELECT i.rowid AS id,bm25(local_idx,1,2) AS score FROM local_idx i
@@ -183,9 +260,7 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
             offset - skip,
             take,
             skip,
-            s.shareable_only,
-            s.client,
-            s.kind
+            s.shareable_only
         ])?;
         let before = result.len();
         while let Some(r) = rows.next()? {

@@ -40,6 +40,12 @@ fn access(db: &Connection, project: i64, client: &str) -> Result<String> {
         .unwrap_or_else(|| default.to_owned()))
 }
 
+fn allow_import(db: &Connection, project: i64, access: &str) -> Result<bool> {
+    Ok(access=="write" && !db.prepare_cached(
+            "SELECT 1 FROM category_exclusions WHERE project=? AND client='browser' AND kind='conversation'")?
+            .exists([project])?)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Scoped {
@@ -230,7 +236,12 @@ impl Vault {
                 } else {
                     name
                 };
-                json!({"id":project,"name":name,"access":access})
+                let mut info = json!({"id":project,"name":name,"access":access});
+                if client == "browser" {
+                    info["privacy"] = json!(profile);
+                    info["can_import"] = json!(allow_import(&tx, project, &access)?);
+                }
+                info
             }
             Scoped::Search {
                 query,
@@ -335,8 +346,7 @@ impl Vault {
                         timestamp: None,
                     }],
                 };
-                ensure!(!tx.prepare("SELECT 1 FROM category_exclusions WHERE project=? AND client=? AND kind='conversation'")?
-                     .exists(params![project,client])?,"Category disabled");
+                ensure!(allow_import(&tx, project, &access)?, "Category disabled");
                 data::insert(
                     &tx,
                     project,

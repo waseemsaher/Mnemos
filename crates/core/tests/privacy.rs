@@ -285,3 +285,52 @@ fn protected_duplicates_do_not_delete_files_or_dependent_memories() -> Result<()
     v.execute(json!({"op":"verify"}))?;
     Ok(())
 }
+
+#[test]
+fn hidden_vocabulary_does_not_change_bm25_or_displace_visible_hits() -> Result<()> {
+    let mut v = demo()?;
+    for word in ["Willow", "Forest"] {
+        v.execute(json!({"op":"import","project":1,"title":"Tree","data":word}))?;
+    }
+    let q = json!({"op":"search","project":1,"query":"forest willow"});
+    let initial = v.execute_as(CLIENT, q.clone())?;
+    assert_eq!(initial.as_array().unwrap().len(), 2);
+    let ctx = json!({"op":"context","project":1,"query":"forest willow"});
+    let draft = v.execute_as(CLIENT, ctx.clone())?;
+    // Newer matches in another project, plus an excluded thread from this one.
+    for project in [2, 1] {
+        let rows = (0..300)
+            .map(|i| json!({"role":"user","content":format!("Forest {i}")}))
+            .collect::<Vec<_>>();
+        let messages = json!({"title":"Shared term","messages":rows});
+        v.execute(json!({"op":"import","project":project,"title":"Test","data":messages.to_string(),"format":"json"}))?;
+        if project == 1 {
+            let id = v.execute(json!({"op":"conversations","project":1}))?[0]["id"].clone();
+            v.execute(json!({"op":"exclude","project":1,"client":CLIENT,"conversation":id,"blocked":true}))?;
+        }
+        assert_eq!(v.execute_as(CLIENT, q.clone())?, initial);
+        assert_eq!(v.execute_as(CLIENT, ctx.clone())?, draft);
+    }
+    Ok(())
+}
+
+#[test]
+fn browser_can_distinguish_vault_policy_from_session_mode() -> Result<()> {
+    let mut v = demo()?;
+    let info = request("project_info");
+    let details = v.execute_as("browser", info.clone())?;
+    assert_eq!(details["can_import"], true);
+    assert_eq!(details["privacy"], "standard");
+    v.execute(
+        json!({"op":"exclude","client":"browser","project":1,"kind":"conversation","blocked":true}),
+    )?;
+    v.execute(json!({"op":"privacy","mode":"private_cloud"}))?;
+    let details = v.execute_as("browser", info.clone())?;
+    assert_eq!(details["can_import"], false);
+    assert_eq!(details["privacy"], "private_cloud");
+    let req = json!({"op":"import","project":1,"format":"txt","title":"Light","source":"Manual","data":"Marigold","sensitive":false});
+    assert!(v.execute_as("browser", req).is_err());
+    v.execute(permit("browser", "deny"))?;
+    assert!(v.execute_as("browser", info).is_err());
+    Ok(())
+}
