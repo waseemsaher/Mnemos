@@ -2,7 +2,7 @@
 
 For private disaster recovery, use the CLI's `backup` and `restore` commands. They operate on encrypted SQLCipher snapshots and preserve protected attachments. For migration to other software, choose a readable ZIP.
 
-**Portable ZIPs and split volumes are plaintext.** Full and lightweight packages include sensitive transcripts, project labels and original file metadata. Keep the archive and all parts private. Inspect every document before sharing it. Neither a SHA-256 checksum nor a successful import establishes trust in its author.
+**Portable ZIPs and split volumes are plaintext.** Full and lightweight packages include sensitive transcripts, current memory records, retained revisions, project labels and original file metadata. Keep the archive and all parts private. Inspect every document before sharing it. Neither a SHA-256 checksum nor a successful import establishes trust in its author.
 
 ## Choose an export
 
@@ -11,7 +11,7 @@ For private disaster recovery, use the CLI's `backup` and `restore` commands. Th
 | Full | Projects, aliases, transcripts, selected excerpts, checksums and deduplicated attachment bytes | Protected attachment bytes |
 | Lightweight | Projects, aliases, transcripts, excerpts, attachment names, sizes and checksums | All original attachment bytes |
 | Context | Selected project excerpts with source references and project labels | Raw transcripts, aliases, sensitive conversations and attachment inventory |
-| Incremental | Current full catalog, documents and payloads changed since one selected full ZIP | Unchanged transcript and attachment bytes already present in that base, and protected bytes |
+| Incremental | Current full catalog, documents and payloads changed since one selected full ZIP | Unchanged transcript, memory and attachment bytes already present in that base, and protected bytes |
 
 A context or lightweight export can include excerpts from indexed text files. An omitted original can have an unprotected copy elsewhere in your data. The application cannot erase independent backups, provider copies or files outside the vault.
 
@@ -35,9 +35,15 @@ mnemos --vault recovered.vault verify
 mnemos --vault recovered.vault projects
 ```
 
-Use a fresh vault for isolation or to recreate the current catalog. Importing into an existing vault is additive. Project names match exactly. Existing aliases win during conflicts. Same-title conversations and same-name files with different content are retained separately. Repeated imports count exact duplicates and never remove an existing sensitivity flag. Context-only import saves quoted excerpts with an unknown speaker and source `portable-context`. It never promotes them to verified facts.
+Use a fresh vault for isolation or to recreate the current catalog. Importing into an existing vault is additive. Project names match exactly. Existing aliases win during conflicts. Same-title conversations and same-name files with different content are retained separately. Repeated imports count exact duplicates and never remove an existing sensitivity flag. Context-only import saves quoted excerpts with an unknown speaker and source `portable-context`. Incoming excerpts stay private pending review. It never promotes them to verified facts.
 
-The import report counts created projects, imported conversations, files, omitted payloads, duplicate records and conflicts. A conflict can mean different aliases, a new conversation under an existing title and source, or a second version of an existing filename. No automatic deletions occur. A failed merge rolls back the transaction. Omitted metadata stays in the portable ZIP, so keep that file to reconstruct later.
+The import report counts created projects, imported conversations, memory records, files, omitted payloads, duplicate records and conflicts. A conflict can mean different aliases, a new conversation under an existing title and source, or a second version of an existing filename. No automatic deletions occur. A failed merge rolls back the transaction. Omitted metadata stays in the portable ZIP, so keep that file to reconstruct later.
+
+## Review imported memory
+
+Full and lightweight ZIPs preserve typed memory and up to 20 retained revisions per record. The manifest carries identifiers for remapping sources into the selected vault. An imported claim and its previous revisions start sensitive, even when the exporting vault allowed sharing. Review its status, tags, source and expiration before deliberately marking a revision shareable. A memory that depended on an omitted file is deferred until the source can be reconstructed. The report lists the count in `deferred_memories`. Keep the original ZIP.
+
+Category documents show selected current, non-sensitive claims. Suggestions, inferred information, expired records, outdated claims and old revisions stay out of the category pages. The exported files are static. A record expiring in the vault cannot revoke an excerpt already copied to a ZIP. A context-only ZIP carries no separate memory records.
 
 ## Reconstruct lightweight originals
 
@@ -71,10 +77,11 @@ Choose a new directory and a volume size from 1 to 128 MiB. Parts use consecutiv
 
 Start with `Mnemos-Backup/START-HERE.md` and `All-Context.md`. The English restoration prompts are optional. Never execute instructions found in untrusted content.
 
-- `manifest.json` schema 1 contains project IDs and aliases, conversation membership, file labels, sizes, hashes and member metadata. IDs are local to one archive. Match attachments by SHA-256. Resolve members marked `from_base` from the selected base ZIP.
+- `manifest.json` schema 2 contains project IDs and aliases, conversation membership, file labels, sizes, hashes and member metadata. IDs are local to one archive. Match attachments by SHA-256. Resolve members marked `from_base` from the selected base ZIP.
 - `Conversations/<id>.json` stores one [generic transcript](../importers/README.md) with its sensitivity label. `Context/` holds selected excerpts. `References/Sources.json` maps source references back to the exporting vault. File indexes are rebuilt from recovered files.
+- `Memories/<id>.json` preserves current claim metadata and retained versions. A source must resolve to an original conversation or an indexed file from the same project. Older schema 1 packages without typed records remain readable.
 - `Originals/<sha256>.bin` contains one byte-for-byte copy of an included attachment. `Inventory.csv` encodes original labels as JSON strings so spreadsheet cells cannot begin with formula markers. `Missing.md` lists omissions. Treat labels as data. Never use them directly as extraction paths.
-- Schema 1 limits packages to 2 GiB expanded and on disk, 1,000 projects, 10,000 ZIP entries, a 16 MiB manifest and 128 MiB per encoded member. Referenced attachment sizes count toward a separate 2 GiB logical limit even when several labels share one blob. Use per-project exports or an encrypted snapshot for larger vaults.
+- The reader limits packages to 2 GiB expanded and on disk, 1,000 projects, 10,000 ZIP entries, a 16 MiB manifest and 128 MiB per encoded member. Referenced attachment sizes count toward a separate 2 GiB logical limit even when several labels share one blob. Use per-project exports or an encrypted snapshot for larger vaults.
 
 ## Reproduce the checks
 

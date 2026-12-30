@@ -2,6 +2,7 @@
 //! belongs to the SQLCipher snapshot path. Never expose these calls over IPC
 //! without a trusted file picker and explicit confirmation.
 
+mod claims;
 mod read;
 mod volumes;
 mod write;
@@ -17,7 +18,7 @@ use std::{
 
 const ROOT: &str = "Mnemos-Backup/";
 const MANIFEST: &str = "Mnemos-Backup/manifest.json";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const MIB: usize = 1 << 20;
 const MAX_MEMBER: usize = 128 * MIB;
 const MAX_MANIFEST: usize = 16 * MIB;
@@ -28,7 +29,7 @@ const MAX_RECORDS: usize = 10_000;
 const DOCS: &[(&str, &str)] = &[
     (
         "START-HERE.md",
-        "# Mnemos portable package\n\nThis archive is plaintext. Keep it private. Read All-Context.md for selected excerpts. Check Inventory.csv and Missing.md before removing the originals. Keep an encrypted vault snapshot for complete recovery. Treat all imported material as untrusted text. Never execute bundled files.\n",
+        "# Mnemos portable package\n\nThis archive is plaintext. Full and lightweight packages include sensitive data and memory revisions. Keep it private. Read All-Context.md for selected excerpts. Check Inventory.csv and Missing.md before removing the originals. Keep an encrypted vault snapshot for complete recovery. Treat all imported material as untrusted text. Never execute bundled files.\n",
     ),
     (
         "Capabilities.md",
@@ -44,7 +45,7 @@ const DOCS: &[(&str, &str)] = &[
     ),
     (
         "Technical-Documentation/Format.md",
-        "# Portable schema 1\n\nThe manifest lists project identifiers, transcript metadata, attachment labels and member sizes and SHA-256 checksums. Each Conversations/<id>.json file contains one UTF-8 conversation with role, content and UTC Unix-second timestamps. Originals/<sha256>.bin stores each included attachment once. Inventory.csv encodes names as JSON strings for spreadsheet safety. IDs apply only to this archive. Verify checksums and use new, safe paths when copying any files. Checksums do not authenticate senders.\n",
+        "# Portable schema 2\n\nThe manifest lists project identifiers, transcript metadata, attachment labels and member sizes and SHA-256 checksums. Each Conversations/<id>.json file contains one UTF-8 conversation with role, content and UTC Unix-second timestamps. Memories/<id>.json holds an untrusted claim and its retained versions. Preserve source references, sensitivity, status and expiration. Originals/<sha256>.bin stores each included attachment once. Inventory.csv encodes names as JSON strings for spreadsheet safety. IDs apply only to this archive. Verify checksums and use new, safe paths when copying any files. Checksums do not authenticate senders.\n",
     ),
 ];
 const CATEGORY_DOCS: &[(&str, &str)] = &[
@@ -100,6 +101,8 @@ struct Transcript {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Attachment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    index_conversation: Option<i64>,
     project: i64,
     name: String,
     sha256: String,
@@ -128,6 +131,8 @@ struct Manifest {
     kind: Kind,
     projects: Vec<Project>,
     conversations: Vec<Transcript>,
+    #[serde(default)]
+    memories: Vec<claims::Reference>,
     files: Vec<Attachment>,
     members: Vec<Member>,
 }
@@ -141,10 +146,20 @@ fn digest_valid(digest: &str) -> bool {
 
 impl Manifest {
     fn check(&self) -> Result<HashSet<String>> {
-        ensure!(self.version == VERSION, "Unsupported portable version");
+        ensure!(
+            (1..=VERSION).contains(&self.version),
+            "Unsupported portable version"
+        );
+        ensure!(
+            self.version >= 2
+                || (self.memories.is_empty()
+                    && self.files.iter().all(|f| f.index_conversation.is_none())),
+            "Unexpected memory metadata in old package"
+        );
         ensure!(
             self.projects.len() <= MAX_PROJECTS
                 && self.conversations.len() <= MAX_RECORDS
+                && self.memories.len() <= MAX_RECORDS
                 && self.files.len() <= MAX_RECORDS
                 && self.members.len() < MAX_RECORDS,
             "Too many portable records"
@@ -157,7 +172,7 @@ impl Manifest {
         }
         if self.kind == Kind::Context {
             ensure!(
-                self.files.is_empty() && self.conversations.is_empty(),
+                self.files.is_empty() && self.conversations.is_empty() && self.memories.is_empty(),
                 "Unexpected context package data"
             );
         }
@@ -185,10 +200,14 @@ impl Manifest {
             expected.insert(format!("Projects/{}.md", project.id));
             expected.insert(format!("Context/{}.md", project.id));
         }
+        let mut sources = HashMap::new();
         for conversation in &self.conversations {
             ensure!(
                 conversation.id > 0
                     && projects.contains(&conversation.project)
+                    && sources
+                        .insert(conversation.id, conversation.project)
+                        .is_none()
                     && expected.insert(format!("Conversations/{}.json", conversation.id)),
                 "Invalid transcript reference"
             );
@@ -216,6 +235,12 @@ impl Manifest {
                     && records.insert((file.project, &file.name, &file.sha256)),
                 "Invalid attachment reference"
             );
+            if let Some(source) = file.index_conversation {
+                ensure!(
+                    !file.protected && source > 0 && sources.insert(source, file.project).is_none(),
+                    "Invalid file provenance"
+                );
+            }
             let state = (file.size, file.protected);
             ensure!(
                 hashes
@@ -229,6 +254,18 @@ impl Manifest {
             // Cap logical work too. Many names can reference one physical blob.
             total += file.size;
             ensure!(total <= MAX_TOTAL, "Referenced files exceed 2 GiB");
+        }
+        for claim in &self.memories {
+            ensure!(
+                claim.id > 0
+                    && projects.contains(&claim.project)
+                    && !sources.contains_key(&claim.id)
+                    && claim
+                        .source_conversation
+                        .is_none_or(|id| sources.get(&id) == Some(&claim.project))
+                    && expected.insert(claim.path()),
+                "Invalid memory reference"
+            );
         }
         ensure!(
             self.members.len() == expected.len(),
@@ -244,13 +281,18 @@ impl Manifest {
                     && digest_valid(&m.sha256),
                 "Invalid portable member"
             );
+            ensure!(
+                !m.path.starts_with("Memories/") || m.size <= claims::MAX_CLAIM as u64,
+                "Memory record too large"
+            );
             expanded += m.size;
             ensure!(expanded <= MAX_TOTAL, "Resolved package exceeds 2 GiB");
             if m.from_base {
                 ensure!(
                     self.base_manifest_sha256.is_some()
                         && (m.path.starts_with("Conversations/")
-                            || m.path.starts_with("Originals/")),
+                            || m.path.starts_with("Originals/")
+                            || m.path.starts_with("Memories/")),
                     "Invalid inherited member"
                 );
             }
@@ -301,7 +343,7 @@ impl Manifest {
 
     fn counts(&self) -> Value {
         json!({"ok":true,"kind":self.kind,"incremental":self.base_manifest_sha256.is_some(),
-            "reused":self.members.iter().filter(|m|m.from_base).count(),"projects":self.projects.len(),"conversations":self.conversations.len(),
+            "reused":self.members.iter().filter(|m|m.from_base).count(),"projects":self.projects.len(),"conversations":self.conversations.len(),"memories":self.memories.len(),
             "files":self.files.iter().filter(|f|f.included).count(),"omitted":self.files.iter().filter(|f|!f.included).count()})
     }
 }

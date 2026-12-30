@@ -1,5 +1,6 @@
 use super::{
-    Attachment, Kind, MANIFEST, MAX_MANIFEST, MAX_TOTAL, Manifest, Member, ROOT, Vault, data,
+    Attachment, Kind, MANIFEST, MAX_MANIFEST, MAX_TOTAL, Manifest, Member, ROOT, Vault, claims,
+    data,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use mnemos_importers::{CheckedZip, Conversation, is_protected, parse, read_attachment};
@@ -41,7 +42,12 @@ fn payload(
 fn transcript(bytes: &[u8]) -> Result<Conversation> {
     let mut conversations = parse("json", "", bytes)?;
     ensure!(conversations.len() == 1, "Expected one transcript");
-    conversations.pop().context("Empty transcript")
+    let mut c = conversations.pop().context("Empty transcript")?;
+    if c.source.eq_ignore_ascii_case("memory") {
+        // A plain transcript cannot carry or enforce a typed claim's provenance.
+        c.sensitive = true;
+    }
+    Ok(c)
 }
 
 impl Package {
@@ -117,10 +123,18 @@ impl Package {
     }
 
     pub(super) fn verify(&mut self) -> Result<()> {
+        let claims: HashMap<_, _> = self
+            .manifest
+            .memories
+            .iter()
+            .map(|m| (m.path(), m))
+            .collect();
         for member in &self.manifest.members {
             let bytes = payload(&mut self.zip, &mut self.base, member)?;
             if member.path.starts_with("Conversations/") {
                 transcript(&bytes)?;
+            } else if let Some(reference) = claims.get(&member.path) {
+                claims::Bundle::checked(&bytes, reference)?;
             } else if member.path == "Inventory.csv" {
                 ensure!(
                     bytes == self.manifest.inventory()?,
@@ -169,6 +183,7 @@ impl Package {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut report = Report::default();
         let mut ids = HashMap::new();
+        let mut sources = HashMap::new();
         let mut created = HashSet::new();
         let mut changed = HashSet::new();
         for p in &self.manifest.projects {
@@ -205,7 +220,8 @@ impl Package {
                         .pop()
                         .context("Missing project context")?;
                     c.source = "portable-context".into();
-                    if report.insert(&tx, id, c, p.updated)? {
+                    c.sensitive = true;
+                    if report.insert(&tx, id, c, p.updated)?.1 {
                         changed.insert(id);
                     }
                 }
@@ -214,7 +230,9 @@ impl Package {
         for c in &self.manifest.conversations {
             let id = ids[&c.project];
             let bytes = fetch(&mut self.zip, &format!("Conversations/{}.json", c.id))?;
-            if report.insert(&tx, id, transcript(&bytes)?, c.updated)? {
+            let (local_id, added) = report.insert(&tx, id, transcript(&bytes)?, c.updated)?;
+            sources.insert(c.id, local_id);
+            if added {
                 changed.insert(id);
             }
         }
@@ -246,6 +264,41 @@ impl Package {
             } else {
                 report.duplicates += 1;
             }
+            if let Some(source) = file.index_conversation {
+                let mapped: Option<i64> = tx.query_row(
+                    "SELECT conversation FROM files WHERE project=? AND name=? AND sha256=?",
+                    params![id, file.name, file.sha256],
+                    |r| r.get(0),
+                )?;
+                if let Some(local_id) = mapped {
+                    sources.insert(source, local_id);
+                }
+            }
+        }
+        for reference in &self.manifest.memories {
+            let id = ids[&reference.project];
+            let bytes = fetch(&mut self.zip, &reference.path())?;
+            let bundle = claims::Bundle::checked(&bytes, reference)?;
+            match bundle.restore(&tx, id, &sources)? {
+                claims::Outcome::Inserted => {
+                    report.memories += 1;
+                    changed.insert(id);
+                }
+                claims::Outcome::Deferred => report.deferred_memories += 1,
+                claims::Outcome::Duplicate { conflict } => {
+                    report.duplicates += 1;
+                    report.conflicts += usize::from(conflict);
+                }
+            }
+        }
+        for p in &self.manifest.projects {
+            let id = ids[&p.id];
+            if created.contains(&id) {
+                tx.execute(
+                    "UPDATE projects SET updated=? WHERE id=?",
+                    params![p.updated, id],
+                )?;
+            }
         }
         for id in changed.difference(&created) {
             data::touch(&tx, *id)?;
@@ -259,6 +312,8 @@ impl Package {
 struct Report {
     projects: usize,
     imported: usize,
+    memories: usize,
+    deferred_memories: usize,
     files: usize,
     omitted: usize,
     matched: usize,
@@ -273,7 +328,7 @@ impl Report {
         project: i64,
         record: Conversation,
         updated: i64,
-    ) -> Result<bool> {
+    ) -> Result<(i64, bool)> {
         let conflict = db
             .prepare_cached("SELECT 1 FROM conversations WHERE project=? AND title=? AND source=?")?
             .exists(params![project, record.title, record.source])?;
@@ -288,7 +343,7 @@ impl Report {
         } else {
             self.duplicates += 1;
         }
-        Ok(added)
+        Ok((id, added))
     }
 }
 

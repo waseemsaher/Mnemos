@@ -412,3 +412,198 @@ fn split_reassembles_exact_bytes_and_detects_truncation_or_missing_parts() -> Re
     assert!(vault.execute(join).is_err());
     Ok(())
 }
+
+fn claim(kind: &str, status: &str, content: &str, source: Option<i64>) -> Value {
+    json!({"op":"remember","project":1,"source_conversation":source,"kind":kind,"status":status,
+        "content":content,"pinned":true,"confidence":87,"sensitive":false,"tags":["SearchNotes"]})
+}
+
+#[test]
+fn typed_memory_restoration_remaps_links_and_keeps_history_out_of_handoffs() -> Result<()> {
+    let dir = tempdir()?;
+    let folder = dir.path();
+    let mut source = seeded(folder)?;
+    let id = source.execute(claim("decision", "suggested", "FirstDraft", Some(1)))?["id"]
+        .as_i64()
+        .unwrap();
+    let mut revision = claim("decision", "decided", "Draft", None);
+    let body = revision.as_object_mut().unwrap();
+    body.remove("project");
+    body.remove("source_conversation");
+    revision["op"] = json!("revise");
+    revision["id"] = json!(id);
+    for n in 1..=22 {
+        revision["version"] = json!(n);
+        revision["content"] = json!(if n == 22 {
+            "ChosenDecision".to_owned()
+        } else {
+            format!("EarlierRevision{n}")
+        });
+        source.execute(revision.clone())?;
+    }
+    source.execute(claim("identity", "confirmed", "ApprovedIdentity", None))?;
+    source.execute(claim("preference", "confirmed", "ApprovedChoice", None))?;
+    source.execute(claim("working", "question", "OpenQuestion", None))?;
+    source.execute(claim("preference", "suggested", "ModelSuggestion", None))?;
+    source.execute(claim("preference", "stated", "RestrictedOrigin", Some(2)))?;
+    let mut expired = claim("decision", "decided", "ExpiredClaim", None);
+    expired["expires"] = json!(86400);
+    source.execute(expired)?;
+    let path = folder.join("memory.zip");
+    let mut zip = package(&mut source, &path, "full")?;
+    let metadata = manifest(&mut zip)?;
+    assert_eq!(metadata["version"], 2);
+    assert_eq!(metadata["conversations"].as_array().unwrap().len(), 2);
+    assert_eq!(metadata["memories"].as_array().unwrap().len(), 7);
+    for (page, expected) in [
+        ("Personal-Memory.md", "ApprovedIdentity"),
+        ("User-Preferences.md", "ApprovedChoice"),
+        ("Decisions.md", "ChosenDecision"),
+        ("Pending-Tasks.md", "OpenQuestion"),
+    ] {
+        let bytes = zip.read(&format!("Mnemos-Backup/{page}"), 1 << 20)?;
+        let page = std::str::from_utf8(&bytes)?;
+        assert!(page.contains(expected));
+        for hidden in [
+            "EarlierRevision",
+            "ModelSuggestion",
+            "ExpiredClaim",
+            "RestrictedOrigin",
+        ] {
+            assert!(!page.contains(hidden));
+        }
+    }
+    let mut handoff = package(&mut source, &folder.join("handoff.zip"), "context")?;
+    let text = contents(&mut handoff)?;
+    assert!(text.contains("ChosenDecision"));
+    for hidden in [
+        "EarlierRevision",
+        "ModelSuggestion",
+        "ExpiredClaim",
+        "RestrictedOrigin",
+    ] {
+        assert!(!text.contains(hidden));
+    }
+    let mut dest = Vault::create(&folder.join("fresh.vault"), PASS)?;
+    dest.execute(json!({"op":"project","name":"Unrelated"}))?;
+    dest.execute(
+        json!({"op":"import","project":1,"title":"Separate","data":"Outside the package"}),
+    )?;
+    let request = json!({"op":"import_portable","path":path});
+    let result = dest.execute(request.clone())?;
+    assert_eq!(result["memories"], 7);
+    assert_eq!(dest.execute(request)?["memories"], 0);
+    let origin =
+        dest.execute(json!({"op":"search","query":"LocalStorage"}))?[0]["conversation"].clone();
+    assert_ne!(origin, 1);
+    let records = dest.execute(json!({"op":"memories","project":2}))?;
+    let records = records.as_array().unwrap();
+    assert!(records.iter().all(|m| m["sensitive"] == true));
+    assert!(records.iter().any(|m| m["expires"] == 86400));
+    let choice = records
+        .iter()
+        .find(|m| m["content"] == "ChosenDecision")
+        .unwrap();
+    assert_eq!(choice["status"], "decided");
+    assert_eq!(choice["version"], 23);
+    assert_eq!(choice["confidence"], 87);
+    assert_eq!(choice["tags"], json!(["SearchNotes"]));
+    assert_eq!(choice["source_conversation"], origin);
+    let old = dest.execute(json!({"op":"memory_history","id":choice["id"]}))?;
+    let old = old.as_array().unwrap();
+    assert_eq!(old.len(), 20);
+    assert_eq!(old.last().unwrap()["version"], 3);
+    assert!(old.iter().all(|r| r["sensitive"] == true
+        && r["source_conversation"] == origin
+        && r["project"] == 2));
+    assert_eq!(
+        dest.execute(json!({"op":"search","query":"EarlierRevision"}))?,
+        json!([])
+    );
+    assert_eq!(
+        dest.execute(json!({"op":"search","query":"ChosenDecision","shareable_only":true}))?,
+        json!([])
+    );
+    dest.execute(json!({"op":"forget","conversation":origin}))?;
+    assert!(
+        dest.execute(json!({"op":"memory","id":choice["id"]}))
+            .is_err()
+    );
+    dest.execute(json!({"op":"verify"}))?;
+    Ok(())
+}
+
+#[test]
+fn lightweight_file_claim_waits_for_its_source() -> Result<()> {
+    let dir = tempdir()?;
+    let root = dir.path();
+    let mut source = seeded(root)?;
+    let file_id =
+        source.execute(json!({"op":"search","query":"TextAttachment"}))?[0]["conversation"]
+            .as_i64()
+            .unwrap();
+    source.execute(claim("file", "stated", "SourceDependent", Some(file_id)))?;
+    let path = root.join("without-originals.zip");
+    package(&mut source, &path, "lightweight")?;
+    let mut dest = Vault::create(&root.join("recovered.vault"), PASS)?;
+    let result = dest.execute(json!({"op":"import_portable","path":path}))?;
+    assert_eq!(result["memories"], 0);
+    assert_eq!(result["deferred_memories"], 1);
+    let selected = root.join("selected");
+    fs::create_dir(&selected)?;
+    fs::write(selected.join("copy.bin"), "TextAttachment")?;
+    let report = dest.execute(json!({"op":"reconstruct","path":path,"directories":[selected]}))?;
+    assert_eq!(report["memories"], 1);
+    assert_eq!(report["deferred_memories"], 0);
+    let link = dest.execute(json!({"op":"memories"}))?[0]["source_conversation"].clone();
+    let source = dest.execute(json!({"op":"conversation","conversation":link}))?;
+    assert!(source["file_id"].is_number());
+    dest.execute(json!({"op":"forget_file","file":source["file_id"]}))?;
+    assert_eq!(dest.execute(json!({"op":"memories"}))?, json!([]));
+    Ok(())
+}
+
+#[test]
+fn portable_schema_one_still_restores_and_cycles_are_rejected() -> Result<()> {
+    let dir = tempdir()?;
+    let root = dir.path();
+    let mut source = seeded(root)?;
+    let full = root.join("full.zip");
+    package(&mut source, &full, "full")?;
+    let legacy = root.join("schema1.zip");
+    rewrite(&full, &legacy, |name, data| {
+        if name != MANIFEST {
+            return Some(data);
+        }
+        let mut manifest: Value = serde_json::from_slice(&data).unwrap();
+        manifest["version"] = json!(1);
+        manifest.as_object_mut().unwrap().remove("memories");
+        for f in manifest["files"].as_array_mut().unwrap() {
+            f.as_object_mut().unwrap().remove("index_conversation");
+        }
+        Some(serde_json::to_vec(&manifest).unwrap())
+    })?;
+    let mut dest = Vault::create(&root.join("fresh.vault"), PASS)?;
+    let r = dest.execute(json!({"op":"import_portable","path":legacy}))?;
+    assert_eq!(r["files"], 2);
+    assert_eq!(r["imported"], 2);
+
+    source.execute(claim("decision", "decided", "Example", Some(1)))?;
+    let claims = root.join("claims.zip");
+    package(&mut source, &claims, "full")?;
+    let bad = root.join("bad.zip");
+    rewrite(&claims, &bad, |name, data| {
+        if name != MANIFEST {
+            return Some(data);
+        }
+        let mut manifest: Value = serde_json::from_slice(&data).unwrap();
+        manifest["memories"][0]["source_conversation"] = manifest["memories"][0]["id"].clone();
+        Some(serde_json::to_vec(&manifest).unwrap())
+    })?;
+    assert!(
+        dest.execute(json!({"op":"import_portable","path":bad}))
+            .is_err()
+    );
+    assert_eq!(dest.execute(json!({"op":"memories"}))?, json!([]));
+    Ok(())
+}

@@ -48,6 +48,14 @@ def check(cli, folder):
     chosen.mkdir()
     (chosen / "sample.txt").write_text("Independent local original", encoding="utf-8")
     run("import", "chosen/sample.txt", "--project", project, "--format", "file")
+    note = folder / "decision.txt"
+    note.write_text("Private draft", encoding="utf-8")
+    origin = str(run("search", "محلي")[0]["conversation"])
+    memory = run("remember", "decision.txt", "--project", project, "--kind", "decision",
+                 "--source-conversation", origin)
+    note.write_text("Keep the search index local.", encoding="utf-8")
+    run("revise", str(memory["id"]), "decision.txt", "--version", "1", "--kind",
+        "decision", "--status", "decided", "--shareable")
     run("portable", "no-consent.zip", expect_error=True)
     require(not (folder / "no-consent.zip").exists(), "Consent missing")
     reports = {}
@@ -62,6 +70,9 @@ def check(cli, folder):
                 body = archive.read("Mnemos-Backup/" + member["path"])
                 require(hashlib.sha256(body).hexdigest() == member["sha256"], "Wrong checksum")
                 require(b"FictionalOpaqueSample" not in body, "Leaked protected sample")
+                if not member["path"].startswith("Memories/"):
+                    require(b"Private draft" not in body, "Leaked revision")
+    require(reports["full"]["memories"] == 1, "Missing memory metadata")
     require(reports["full"]["files"] == 306, "Original count mismatch")
     require(reports["full"]["omitted"] == 3, "Opaque count mismatch")
     require(reports["context"]["conversations"] == 0, "Unexpected raw transcript")
@@ -82,6 +93,10 @@ def check(cli, folder):
     require(run("search", "LaterRevision"), "New data missing")
     require(run("search", "محلي"), "Base data missing")
     require(run("verify")["ok"], "Incremental merge failed integrity")
+    imported = run("memories")[0]
+    require(imported["sensitive"] and imported["version"] == 2, "Unreviewed memory exposed")
+    old = run("memory", str(imported["id"]), "--history")[0]
+    require(old["sensitive"] and old["content"] == "Private draft", "Lost revision history")
 
     vault = "recovery.vault"
     run("init")

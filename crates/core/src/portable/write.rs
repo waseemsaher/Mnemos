@@ -1,6 +1,6 @@
 use super::{
-    Attachment, CATEGORY_DOCS, DOCS, Kind, MANIFEST, MAX_MANIFEST, MAX_MEMBER, MAX_PROJECTS,
-    MAX_RECORDS, MAX_TOTAL, Manifest, Member, Project, ROOT, Transcript, VERSION, Vault, data,
+    Attachment, DOCS, Kind, MANIFEST, MAX_MANIFEST, MAX_MEMBER, MAX_PROJECTS, MAX_RECORDS,
+    MAX_TOTAL, Manifest, Member, Project, ROOT, Transcript, VERSION, Vault, claims, data,
 };
 use crate::retrieval::looks_sensitive;
 use anyhow::{Result, ensure};
@@ -62,6 +62,7 @@ pub(super) fn package(
             kind,
             projects: Vec::new(),
             conversations: Vec::new(),
+            memories: Vec::new(),
             files: Vec::new(),
             members: Vec::new(),
         },
@@ -72,6 +73,7 @@ pub(super) fn package(
         writer.conversations(&vault.db, selected)?;
         writer.files(&vault.db, selected)?;
     }
+    writer.memories(&vault.db, selected)?;
     writer.finish()
 }
 
@@ -101,7 +103,9 @@ impl Writer<'_> {
         } else {
             CompressionMethod::Deflated
         };
-        let from_base = (path.starts_with("Conversations/") || path.starts_with("Originals/"))
+        let from_base = (path.starts_with("Conversations/")
+            || path.starts_with("Originals/")
+            || path.starts_with("Memories/"))
             && self
                 .base
                 .as_ref()
@@ -186,6 +190,7 @@ impl Writer<'_> {
             "SELECT id,project,title,source,sensitive,updated FROM conversations
              WHERE (?1 IS NULL OR project=?1)
              AND NOT EXISTS(SELECT 1 FROM files WHERE conversation=conversations.id)
+             AND NOT EXISTS(SELECT 1 FROM memories WHERE id=conversations.id)
              ORDER BY id",
         )?;
         let mut rows = query.query([selected])?;
@@ -231,7 +236,7 @@ impl Writer<'_> {
 
     fn files(&mut self, db: &Connection, selected: Option<i64>) -> Result<()> {
         let mut query = db.prepare(
-            "SELECT f.project,f.name,f.sha256,length(b.data),f.protected,coalesce(c.sensitive,0)
+            "SELECT f.project,f.name,f.sha256,length(b.data),f.protected,coalesce(c.sensitive,0),f.conversation
              FROM files f JOIN blobs b ON f.sha256=b.sha256 LEFT JOIN conversations c ON f.conversation=c.id
              WHERE (?1 IS NULL OR f.project=?1) ORDER BY f.id")?;
         let mut blob = db.prepare("SELECT data FROM blobs WHERE sha256=?")?;
@@ -257,6 +262,7 @@ impl Writer<'_> {
                 )?;
             }
             self.manifest.files.push(Attachment {
+                index_conversation: row.get(6)?,
                 project: row.get(0)?,
                 name,
                 sha256,
@@ -265,6 +271,31 @@ impl Writer<'_> {
                 sensitive: row.get(5)?,
                 included,
             });
+        }
+        Ok(())
+    }
+
+    fn memories(&mut self, db: &Connection, selected: Option<i64>) -> Result<()> {
+        let mut categories = claims::Categories::default();
+        if self.manifest.kind != Kind::Context {
+            let now: i64 = db.query_row("SELECT unixepoch()", [], |r| r.get(0))?;
+            let mut q = db.prepare(
+                "SELECT m.id, coalesce(src.sensitive,0)
+                 FROM memories m JOIN conversations c ON c.id=m.id
+                 LEFT JOIN conversations src ON src.id=m.source_conversation
+                 WHERE (?1 IS NULL OR c.project=?1) ORDER BY m.id",
+            )?;
+            let mut rows = q.query([selected])?;
+            while let Some(row) = rows.next()? {
+                let claim = claims::Bundle::load(db, row.get(0)?)?;
+                let reference = claim.reference();
+                categories.add(&claim, now, row.get(1)?)?;
+                self.member(&reference.path(), &encoded(&claim, claims::MAX_CLAIM)?)?;
+                self.manifest.memories.push(reference);
+            }
+        }
+        for (name, text) in categories.documents() {
+            self.member(name, text.as_bytes())?;
         }
         Ok(())
     }
@@ -281,12 +312,6 @@ impl Writer<'_> {
             } else {
                 self.member(name, text.as_bytes())?;
             }
-        }
-        for (name, heading) in CATEGORY_DOCS {
-            let text = format!(
-                "# {heading}\n\nThis schema contains no separately classified records for this category. Review the cited excerpts manually. No personal facts were inferred.\n"
-            );
-            self.member(name, text.as_bytes())?;
         }
         self.member("Inventory.csv", &self.manifest.inventory()?)?;
         let mut missing = String::from(
