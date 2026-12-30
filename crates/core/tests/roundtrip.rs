@@ -238,3 +238,32 @@ fn accepts_os_directory_alias_but_never_a_linked_vault() -> Result<()> {
     assert!(Vault::open(&link, PASS).is_err());
     Ok(())
 }
+
+#[test]
+fn ranking_windows_keep_all_hits_reachable_and_scoped() -> Result<()> {
+    let mut v = Vault::incognito()?;
+    v.execute(json!({"op":"project","name":"Tracks","aliases":["River"]}))?;
+    for i in 0..5 {
+        let messages = (0..601)
+            .map(|j| json!({"role":"user","content":format!("meet at waypoint {i} {j}")}))
+            .collect::<Vec<_>>();
+        let data = json!({"title":format!("Group {i}"),"messages":messages}).to_string();
+        v.execute(json!({"op":"import","format":"json","title":"Tracks","project":1,"data":data,"sensitive":i==1}))?;
+    }
+    for (query, shared, total) in [
+        ("waypoint", false, 3005),
+        ("waypoint", true, 2404),
+        ("River", true, 2404),
+    ] {
+        let mut ids = std::collections::HashSet::new();
+        for offset in (0..total + 97).step_by(97) {
+            let hits=v.execute(json!({"op":"search","query":query,"limit":97,"offset":offset,"shareable_only":shared}))?;
+            for hit in hits.as_array().unwrap() {
+                assert!(ids.insert(hit["id"].as_i64().unwrap()));
+                assert!(!shared || hit["sensitive"] == false);
+            }
+        }
+        assert_eq!(ids.len(), total);
+    }
+    Ok(())
+}

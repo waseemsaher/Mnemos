@@ -120,70 +120,144 @@ pub(crate) struct Selection<'a> {
     pub excerpt: usize,
 }
 
+// Bound the ranking work for broad terms. The page offset picks fixed windows
+// of *eligible hits*, so every older hit remains reachable. This is independent
+// of the requested page size and the number of other, unauthorized records.
+const RANK_WINDOW: u32 = 2048;
+
+fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i64>> {
+    let mut select=String::from(
+        "SELECT i.rowid AS id, bm25(share_idx,1,2) AS score FROM share_idx i
+         CROSS JOIN messages m ON m.id=i.rowid CROSS JOIN conversations c ON c.id=m.conversation
+         WHERE share_idx MATCH ?1 AND c.sensitive=0 AND (?2 IS NULL OR c.project=?2)
+         AND (?3 IS NULL OR c.id=?3) AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)");
+    if !s.shareable_only {
+        select.push_str(
+            " UNION ALL SELECT i.rowid AS id,bm25(local_idx,1,2) AS score FROM local_idx i
+              CROSS JOIN messages m ON m.id=i.rowid CROSS JOIN conversations c ON c.id=m.conversation
+              WHERE local_idx MATCH ?1 AND c.sensitive=1 AND (?2 IS NULL OR c.project=?2)
+              AND (?3 IS NULL OR c.id=?3) AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)");
+    }
+    let sql = format!(
+        "WITH recent AS MATERIALIZED ({select} ORDER BY id DESC LIMIT ?6 OFFSET ?7)
+        SELECT id FROM recent ORDER BY score,id DESC LIMIT ?8 OFFSET ?9"
+    );
+    let mut stmt = db.prepare_cached(&sql)?;
+    let mut result = Vec::new();
+    let mut offset = s.offset;
+    while result.len() < s.limit as usize {
+        let skip = offset % RANK_WINDOW;
+        let take = (s.limit - result.len() as u32).min(RANK_WINDOW - skip);
+        let mut rows = stmt.query(params![
+            expression,
+            s.project,
+            s.conversation,
+            s.source,
+            s.since,
+            RANK_WINDOW,
+            offset - skip,
+            take,
+            skip
+        ])?;
+        let before = result.len();
+        while let Some(r) = rows.next()? {
+            result.push(r.get(0)?);
+        }
+        if result.len() - before < take as usize {
+            break;
+        }
+        let Some(next) = offset.checked_add(take) else {
+            break;
+        };
+        offset = next;
+    }
+    Ok(result)
+}
+
+fn recent(db: &Connection, s: &Selection<'_>) -> Result<Vec<i64>> {
+    // Walk the project index first. Sorting all messages by conversation update
+    // time just to prepare a short excerpt is expensive for long transcripts.
+    let mut threads=db.prepare_cached(
+        "SELECT id FROM conversations WHERE project=?1 AND (?2 IS NULL OR id=?2)
+        AND (?3=0 OR sensitive=0) AND (?4 IS NULL OR source=?4 COLLATE NOCASE) AND (?5 IS NULL OR updated>=?5)
+        ORDER BY updated DESC,id DESC")?;
+    let mut rows = threads.query(params![
+        s.project,
+        s.conversation,
+        s.shareable_only,
+        s.source,
+        s.since
+    ])?;
+    let mut messages = db.prepare_cached(
+        "SELECT id FROM messages WHERE conversation=? ORDER BY id DESC LIMIT ? OFFSET ?",
+    )?;
+    let mut count = db.prepare_cached("SELECT count(*) FROM messages WHERE conversation=?")?;
+    let mut skip = s.offset;
+    let mut result = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id: i64 = row.get(0)?;
+        if skip > 0 {
+            let n: u32 = count.query_row([id], |r| r.get(0))?;
+            if skip >= n {
+                skip -= n;
+                continue;
+            }
+        }
+        let mut batch = messages.query(params![id, s.limit - result.len() as u32, skip])?;
+        while let Some(m) = batch.next()? {
+            result.push(m.get(0)?);
+        }
+        if result.len() == s.limit as usize {
+            break;
+        }
+        skip = 0;
+    }
+    Ok(result)
+}
+
 impl Vault {
-    pub(crate) fn retrieve(&self, s: Selection<'_>) -> Result<Vec<Value>> {
-        let mut project = s.project;
+    pub(crate) fn retrieve(&self, mut s: Selection<'_>) -> Result<Vec<Value>> {
+        // Keep selection, eligibility checks and excerpt reads on one snapshot.
+        let _snapshot = if self.db.is_autocommit() {
+            Some(self.db.unchecked_transaction()?)
+        } else {
+            None
+        };
         let mut words = Vec::new();
         if let Some(query) = s.query {
             label(query, 512)?;
-            if let Some(id) = alias(&self.db, project, query)? {
-                project = Some(id);
+            if let Some(id) = alias(&self.db, s.project, query)? {
+                s.project = Some(id);
             } else {
                 words = terms(query);
                 ensure!(!words.is_empty(), "Search with letters or numbers");
             }
         }
-        let expression = words
-            .iter()
-            .map(|w| format!("\"{w}\"*"))
-            .collect::<Vec<_>>()
-            .join(" OR ");
-        // The two branches contain only constant SQL. All caller input uses parameters.
-        let selection = if expression.is_empty() {
-            "SELECT m.id,0 AS score FROM conversations c JOIN messages m ON m.conversation=c.id
-             WHERE (?1 IS NULL OR c.project=?1) AND (?2 IS NULL OR c.id=?2) AND (?7 IS NULL OR c.source=?7 COLLATE NOCASE) AND (?8 IS NULL OR c.updated>=?8)
-             AND (?3=0 OR c.sensitive=0) AND ?4='' ORDER BY c.updated DESC,c.id DESC,m.id DESC LIMIT ?5 OFFSET ?6".to_owned()
+        let ids = if words.is_empty() {
+            recent(&self.db, &s)?
         } else {
-            let mut sql=String::from("SELECT i.rowid AS id, bm25(share_idx,1,2) AS score FROM share_idx i
-                JOIN messages m ON m.id=i.rowid JOIN conversations c ON c.id=m.conversation
-                WHERE share_idx MATCH ?4 AND c.sensitive=0 AND (?1 IS NULL OR c.project=?1) AND (?2 IS NULL OR c.id=?2) AND (?7 IS NULL OR c.source=?7 COLLATE NOCASE) AND (?8 IS NULL OR c.updated>=?8)");
-            if !s.shareable_only {
-                sql.push_str(" UNION ALL SELECT i.rowid AS id,bm25(local_idx,1,2) AS score FROM local_idx i
-                    JOIN messages m ON m.id=i.rowid JOIN conversations c ON c.id=m.conversation
-                    WHERE local_idx MATCH ?4 AND c.sensitive=1 AND (?1 IS NULL OR c.project=?1) AND (?2 IS NULL OR c.id=?2) AND (?7 IS NULL OR c.source=?7 COLLATE NOCASE) AND (?8 IS NULL OR c.updated>=?8)");
-            }
-            sql.push_str(" ORDER BY score,id DESC LIMIT ?5 OFFSET ?6");
-            sql
+            let expression = words
+                .iter()
+                .map(|w| format!("\"{w}\"*"))
+                .collect::<Vec<_>>()
+                .join(" OR ");
+            ranked(&self.db, &s, &expression)?
         };
-        // Materialize only bounded IDs before fetching potentially large message bodies.
-        let sql = format!(
-            "WITH hits AS MATERIALIZED ({selection})
-            SELECT m.id,c.id,c.project,c.title,c.source,m.role,m.timestamp,c.sensitive
-            FROM hits h JOIN messages m ON h.id=m.id JOIN conversations c ON m.conversation=c.id
-            ORDER BY h.score, c.updated DESC,c.id DESC,m.id DESC"
-        );
-        let mut stmt = self.db.prepare_cached(&sql)?;
-        let mut rows = stmt.query(params![
-            project,
-            s.conversation,
-            s.shareable_only,
-            expression,
-            s.limit,
-            s.offset,
-            s.source,
-            s.since
-        ])?;
+        let mut details = self.db.prepare_cached(
+            "SELECT m.id,c.id,c.project,c.title,c.source,m.role,m.timestamp,c.sensitive,m.content
+             FROM messages m JOIN conversations c ON m.conversation=c.id WHERE m.id=?",
+        )?;
         let mut items = Vec::new();
-        let mut bodies = self
-            .db
-            .prepare_cached("SELECT content FROM messages WHERE id=?")?;
-        while let Some(r) = rows.next()? {
-            let id = r.get::<_, i64>(0)?;
-            let content: String = bodies.query_row([id], |row| row.get(0))?;
+        for id in ids {
+            let mut rows = details.query([id])?;
+            let Some(r) = rows.next()? else {
+                continue;
+            };
+            let content = r.get_ref(8)?.as_str()?;
             items.push(json!({
-                "id":r.get::<_,i64>(0)?,"conversation":r.get::<_,i64>(1)?,"project":r.get::<_,i64>(2)?,
+                "id":id,"conversation":r.get::<_,i64>(1)?,"project":r.get::<_,i64>(2)?,
                 "title":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"role":r.get::<_,String>(5)?,
-                "excerpt":excerpt(&content,&words,s.excerpt),"timestamp":r.get::<_,Option<i64>>(6)?,
+                "excerpt":excerpt(content,&words,s.excerpt),"timestamp":r.get::<_,Option<i64>>(6)?,
                 "sensitive":r.get::<_,bool>(7)?
             }));
         }

@@ -90,7 +90,7 @@ fn main() -> Result<()> {
     )?;
     let common = times(
         |_| v.execute(json!({"op":"search","query":"SQLite","limit":10})),
-        if n <= 10_000 { 10 } else { 3 },
+        100,
     )?;
     let context = times(
         |_| v.execute(json!({"op":"context","project":1,"budget":500})),
