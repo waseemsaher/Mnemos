@@ -174,7 +174,8 @@ pub fn import_export(
     Ok(())
 }
 
-fn open_file(path: &Path) -> Result<File> {
+/// Open an explicit regular input up to 2 GiB. Apply a read limit as a file may grow.
+pub fn open_file(path: &Path) -> Result<File> {
     ensure!(path.symlink_metadata()?.is_file(), "Select a regular file");
     let mut options = OpenOptions::new();
     options.read(true);

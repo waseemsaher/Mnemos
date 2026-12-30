@@ -154,6 +154,70 @@ enum Command {
     },
     /// Verify database, reference, search index and attachment integrity
     Verify,
+    /// Write a plaintext incremental ZIP referencing one full portable base
+    Incremental {
+        path: PathBuf,
+        #[arg(long)]
+        base: PathBuf,
+        #[arg(long)]
+        project: Option<i64>,
+        #[arg(long, required = true)]
+        plaintext: bool,
+    },
+    /// Check an incremental ZIP and its full base
+    VerifyIncremental {
+        path: PathBuf,
+        #[arg(long)]
+        base: PathBuf,
+    },
+    /// Import the current records with missing bytes read from a full base
+    ImportIncremental {
+        path: PathBuf,
+        #[arg(long)]
+        base: PathBuf,
+    },
+    /// Split one portable ZIP into checksummed plaintext parts in a new directory
+    SplitPortable {
+        path: PathBuf,
+        #[arg(long)]
+        directory: PathBuf,
+        #[arg(long, default_value_t = 64)]
+        part_mib: u32,
+        #[arg(long, required = true)]
+        plaintext: bool,
+    },
+    /// Verify and join a part directory into a new plaintext ZIP
+    JoinPortable {
+        path: PathBuf,
+        #[arg(long)]
+        directory: PathBuf,
+        #[arg(long, required = true)]
+        plaintext: bool,
+    },
+    /// Write a readable unencrypted migration ZIP. Full and lightweight include sensitive transcripts
+    Portable {
+        path: PathBuf,
+        #[arg(long)]
+        project: Option<i64>,
+        #[arg(long,default_value="full",value_parser=["full","lightweight","context"])]
+        kind: String,
+        #[arg(long, required = true)]
+        plaintext: bool,
+    },
+    /// Validate a migration ZIP without importing it
+    VerifyPortable {
+        path: PathBuf,
+    },
+    /// Merge a verified portable package into this vault
+    ImportPortable {
+        path: PathBuf,
+    },
+    /// Match missing originals against explicitly chosen directories
+    Reconstruct {
+        path: PathBuf,
+        #[arg(long = "directory", required = true)]
+        directories: Vec<PathBuf>,
+    },
 }
 
 fn password(pipe: bool, confirm: bool) -> Result<Zeroizing<String>> {
@@ -246,6 +310,38 @@ fn run(cli: Cli) -> Result<Value> {
         ForgetFile { file, .. } => json!({"op":"forget_file","file":file}),
         Backup { path } => json!({"op":"backup","path":path}),
         Export { path, project, .. } => json!({"op":"export","path":path,"project":project}),
+        Portable {
+            path,
+            project,
+            kind,
+            ..
+        } => json!({"op":"portable","path":path,"project":project,"kind":kind}),
+        VerifyPortable { path } => json!({"op":"verify_portable","path":path}),
+        ImportPortable { path } => json!({"op":"import_portable","path":path}),
+        Reconstruct { path, directories } => {
+            json!({"op":"reconstruct","path":path,"directories":directories})
+        }
+        Incremental {
+            path,
+            base,
+            project,
+            ..
+        } => json!({"op":"incremental","path":path,"base":base,"project":project}),
+        VerifyIncremental { path, base } => {
+            json!({"op":"verify_incremental","path":path,"base":base})
+        }
+        ImportIncremental { path, base } => {
+            json!({"op":"import_incremental","path":path,"base":base})
+        }
+        SplitPortable {
+            path,
+            directory,
+            part_mib,
+            ..
+        } => json!({"op":"split_portable","path":path,"directory":directory,"part_mib":part_mib}),
+        JoinPortable {
+            path, directory, ..
+        } => json!({"op":"join_portable","path":path,"directory":directory}),
         Verify => json!({"op":"verify"}),
     };
     v.execute(req)

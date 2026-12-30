@@ -11,7 +11,7 @@ static SENSITIVE: LazyLock<Regex> = LazyLock::new(|| {
 ).expect("valid secret patterns")
 });
 
-pub(crate) fn looks_sensitive(s: &str) -> bool {
+pub fn looks_sensitive(s: &str) -> bool {
     SENSITIVE.is_match(s)
 }
 

@@ -52,7 +52,7 @@ enum Request {
     },
     Search {
         project: Option<i64>,
-        query: String,
+        query: Option<String>,
         limit: Option<u32>,
         offset: Option<u32>,
         #[serde(default)]
@@ -98,6 +98,43 @@ enum Request {
     Export {
         path: PathBuf,
         project: Option<i64>,
+    },
+    Portable {
+        path: PathBuf,
+        project: Option<i64>,
+        kind: String,
+    },
+    VerifyPortable {
+        path: PathBuf,
+    },
+    ImportPortable {
+        path: PathBuf,
+    },
+    Reconstruct {
+        path: PathBuf,
+        directories: Vec<PathBuf>,
+    },
+    Incremental {
+        path: PathBuf,
+        base: PathBuf,
+        project: Option<i64>,
+    },
+    VerifyIncremental {
+        path: PathBuf,
+        base: PathBuf,
+    },
+    ImportIncremental {
+        path: PathBuf,
+        base: PathBuf,
+    },
+    SplitPortable {
+        path: PathBuf,
+        directory: PathBuf,
+        part_mib: u32,
+    },
+    JoinPortable {
+        path: PathBuf,
+        directory: PathBuf,
     },
     Verify,
 }
@@ -168,7 +205,10 @@ impl Vault {
                 let offset:i64=self.db.query_row("SELECT (SELECT count(*) FROM messages WHERE conversation=?1 AND id<?2) FROM messages WHERE conversation=?1 AND id=?2",[conversation,message],|r|r.get(0))?;
                 Ok(json!({"offset":offset}))
             }
-            Search{project,query,limit,offset,shareable_only,source,since}=>Ok(Value::Array(self.retrieve(Selection{project,query:Some(&query),limit:page(limit)?,offset:offset.unwrap_or(0),shareable_only,source:source.as_deref(),since,excerpt:300,..Default::default()})?)),
+            Search{project,query,limit,offset,shareable_only,source,since}=>{
+                ensure!(query.is_some() || project.is_some(),"Select a project or provide a search term");
+                Ok(Value::Array(self.retrieve(Selection{project,query:query.as_deref(),limit:page(limit)?,offset:offset.unwrap_or(0),shareable_only,source:source.as_deref(),since,excerpt:300,..Default::default()})?))
+            },
             Context{project,budget,level,query,conversation,exclude}=>self.context(project,budget.unwrap_or(500),level.unwrap_or(2),query.as_deref(),conversation,&exclude),
             Files{project,limit,offset}=>self.list("SELECT id,project,name,sha256,length(data),protected,conversation IS NOT NULL
                 FROM files JOIN blobs USING(sha256) WHERE (?1 IS NULL OR project=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3",
@@ -182,6 +222,15 @@ impl Vault {
             ForgetFile{file}=>self.forget_file(file),
             Backup{path}=>Ok(json!({"bytes":self.backup(&path)?})),
             Export{path,project}=>Ok(json!({"bytes":self.export(project,&path)?})),
+            Portable{path,project,kind}=>Ok(json!({"bytes":self.portable(&path,project,&kind)?})),
+            VerifyPortable{path}=>self.verify_portable(&path),
+            ImportPortable{path}=>self.import_portable(&path),
+            Reconstruct{path,directories}=>self.reconstruct(&path,&directories),
+            Incremental{path,base,project}=>Ok(json!({"bytes":self.incremental(&path,&base,project)?})),
+            VerifyIncremental{path,base}=>self.verify_incremental(&path,&base),
+            ImportIncremental{path,base}=>self.import_incremental(&path,&base),
+            SplitPortable{path,directory,part_mib}=>self.split_portable(&path,&directory,part_mib),
+            JoinPortable{path,directory}=>Ok(json!({"bytes":self.join_portable(&directory,&path)?})),
             Verify=>{self.verify()?;Ok(json!({"ok":true}))}
         }
     }

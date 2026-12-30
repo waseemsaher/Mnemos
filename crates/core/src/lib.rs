@@ -2,6 +2,7 @@
 mod api;
 mod backup;
 mod data;
+mod portable;
 mod retrieval;
 mod storage;
 
@@ -15,3 +16,4 @@ pub struct Vault {
     // Required to encrypt a new independent SQLCipher snapshot.
     password: Option<Zeroizing<String>>,
 }
+pub use retrieval::looks_sensitive;
