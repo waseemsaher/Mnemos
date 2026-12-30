@@ -532,6 +532,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mnemos-mcp"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hex",
+ "libc",
+ "mnemos-core",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "mnemos-native-messaging"
 version = "0.1.0-alpha.1"
 dependencies = [
