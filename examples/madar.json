@@ -1,0 +1,17 @@
+[
+  {
+    "title": "Offline design",
+    "source": "Fictional workshop",
+    "messages": [
+      {"role": "user", "content": "Decision: use SQLite so the trail log works without a network.", "timestamp": 1735776000},
+      {"role": "assistant", "content": "Consider testing trail edits in airplane mode.", "timestamp": 1735776060}
+    ]
+  },
+  {
+    "title": "تجربة الخريطة",
+    "source": "Fictional workshop",
+    "messages": [
+      {"role": "user", "content": "إختبار الخريطة من غير إنترنت في تطبيق مدار.", "timestamp": 1735777000}
+    ]
+  }
+]

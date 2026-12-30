@@ -1,0 +1,260 @@
+//! Short-lived, interactive client. Secrets never go in command-line arguments.
+use anyhow::{Context, Result, ensure};
+use clap::{Args, Parser, Subcommand};
+use mnemos_core::{Vault, default_path};
+use serde_json::{Value, json};
+use std::{
+    io::{self, BufRead, Read, Write},
+    path::PathBuf,
+};
+use zeroize::Zeroizing;
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Mnemos • Encrypted, offline memory for AI conversations"
+)]
+struct Cli {
+    /// Vault file (defaults to the local application data directory)
+    #[arg(long, global = true)]
+    vault: Option<PathBuf>,
+    /// Read one passphrase line from a trusted pipe instead of prompting
+    #[arg(long, global = true)]
+    passphrase_stdin: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Args)]
+struct Page {
+    #[arg(long, default_value_t = 50)]
+    limit: u32,
+    #[arg(long, default_value_t = 0)]
+    offset: u32,
+}
+
+#[derive(Args)]
+struct Scope {
+    #[arg(long)]
+    project: Option<i64>,
+    #[arg(long)]
+    source: Option<String>,
+    /// Updated on or after this Unix timestamp
+    #[arg(long)]
+    since: Option<i64>,
+    #[command(flatten)]
+    page: Page,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Create an encrypted vault at a new path
+    Init,
+    /// Count managed data and show database size
+    Stats,
+    /// Create a project, or set its aliases by repeating --alias
+    Project {
+        name: String,
+        #[arg(long = "alias")]
+        aliases: Vec<String>,
+    },
+    /// List projects and their numeric IDs
+    Projects,
+    /// Import transcripts, a provider export, a legacy ZIP, or a managed file
+    Import {
+        path: PathBuf,
+        #[arg(long)]
+        project: i64,
+        #[arg(long,value_parser=["txt","md","json","jsonl","chatgpt","claude","legacy","file"])]
+        format: Option<String>,
+        /// Exclude all imported content from context
+        #[arg(long)]
+        sensitive: bool,
+    },
+    Conversations(Scope),
+    Messages {
+        conversation: i64,
+        #[command(flatten)]
+        page: Page,
+    },
+    /// Search locally. Use --shareable-only to omit sensitive conversations
+    Search {
+        query: String,
+        #[command(flatten)]
+        scope: Scope,
+        #[arg(long)]
+        shareable_only: bool,
+    },
+    /// Preview quoted excerpts with references. Nothing is sent
+    Context {
+        #[arg(long)]
+        project: i64,
+        #[arg(long)]
+        query: Option<String>,
+        #[arg(long)]
+        conversation: Option<i64>,
+        #[arg(long, default_value_t = 500)]
+        budget: u32,
+        #[arg(long, default_value_t = 2)]
+        level: u8,
+        #[arg(long)]
+        exclude: Vec<i64>,
+    },
+    Move {
+        conversation: i64,
+        #[arg(long)]
+        project: i64,
+    },
+    /// Set sensitivity to true (local search only) or false
+    Sensitivity {
+        conversation: i64,
+        #[arg(value_parser=clap::value_parser!(bool),action=clap::ArgAction::Set)]
+        sensitive: bool,
+    },
+    /// Delete a conversation and its index entries. Copies in backups or other services remain
+    Forget {
+        conversation: i64,
+        #[arg(long, required = true)]
+        confirm: bool,
+    },
+    Files {
+        #[arg(long)]
+        project: Option<i64>,
+        #[command(flatten)]
+        page: Page,
+    },
+    /// Save one original to a new unencrypted file
+    Extract {
+        file: i64,
+        path: PathBuf,
+        #[arg(long, required = true)]
+        plaintext: bool,
+    },
+    /// Delete an attachment and its derived text. Backups and external originals remain
+    ForgetFile {
+        file: i64,
+        #[arg(long, required = true)]
+        confirm: bool,
+    },
+    /// Write and verify a fresh encrypted snapshot
+    Backup {
+        path: PathBuf,
+    },
+    /// Restore an encrypted snapshot to the new --vault path
+    Restore {
+        path: PathBuf,
+    },
+    /// Export transcript JSON, including sensitive conversations. Excludes attachments
+    Export {
+        path: PathBuf,
+        #[arg(long)]
+        project: Option<i64>,
+        #[arg(long, required = true)]
+        plaintext: bool,
+    },
+    /// Verify database, reference, search index and attachment integrity
+    Verify,
+}
+
+fn password(pipe: bool, confirm: bool) -> Result<Zeroizing<String>> {
+    if pipe {
+        let mut buf = Zeroizing::new(String::new());
+        io::stdin().lock().take(1027).read_line(&mut buf)?;
+        if buf.ends_with('\n') {
+            buf.pop();
+            if buf.ends_with('\r') {
+                buf.pop();
+            }
+        }
+        ensure!(buf.len() <= 1024, "Passphrase too long");
+        return Ok(buf);
+    }
+    let key = Zeroizing::new(rpassword::prompt_password("Vault passphrase: ")?);
+    if confirm {
+        let repeat = Zeroizing::new(rpassword::prompt_password("Confirm passphrase: ")?);
+        ensure!(*key == *repeat, "Passphrases differ");
+    }
+    Ok(key)
+}
+
+fn run(cli: Cli) -> Result<Value> {
+    use Command::*;
+    let path = match cli.vault {
+        Some(p) => p,
+        None => default_path()?,
+    };
+    let password = password(cli.passphrase_stdin, matches!(cli.command, Init))?;
+    let mut v = match &cli.command {
+        Init => Vault::create(&path, &password)?,
+        Restore { path: from } => Vault::restore(from, &path, &password)?,
+        _ => Vault::open(&path, &password)?,
+    };
+    drop(password);
+    let req = match cli.command {
+        Init | Stats | Restore { .. } => json!({"op":"stats"}),
+        Projects => json!({"op":"projects"}),
+        Project { name, aliases } => {
+            json!({"op":"project","name":name,"aliases":(!aliases.is_empty()).then_some(aliases)})
+        }
+        Import {
+            path,
+            project,
+            format,
+            sensitive,
+        } => {
+            let format = format
+                .or_else(|| path.extension()?.to_str().map(str::to_ascii_lowercase))
+                .context("Use --format to choose an importer")?;
+            json!({"op":"import_file","path":path,"project":project,"format":format,"sensitive":sensitive})
+        }
+        Conversations(s) => {
+            json!({"op":"conversations","project":s.project,"source":s.source,"since":s.since,"limit":s.page.limit,"offset":s.page.offset})
+        }
+        Messages { conversation, page } => {
+            json!({"op":"messages","conversation":conversation,"limit":page.limit,"offset":page.offset})
+        }
+        Search {
+            query,
+            scope: s,
+            shareable_only,
+        } => {
+            json!({"op":"search","project":s.project,"source":s.source,"since":s.since,"query":query,"shareable_only":shareable_only,"limit":s.page.limit,"offset":s.page.offset})
+        }
+        Context {
+            project,
+            query,
+            conversation,
+            budget,
+            level,
+            exclude,
+        } => {
+            json!({"op":"context","project":project,"query":query,"conversation":conversation,"budget":budget,"level":level,"exclude":exclude})
+        }
+        Move {
+            conversation,
+            project,
+        } => json!({"op":"move","conversation":conversation,"project":project}),
+        Sensitivity {
+            conversation,
+            sensitive,
+        } => json!({"op":"sensitivity","conversation":conversation,"sensitive":sensitive}),
+        Forget { conversation, .. } => json!({"op":"forget","conversation":conversation}),
+        Files { project, page } => {
+            json!({"op":"files","project":project,"limit":page.limit,"offset":page.offset})
+        }
+        Extract { file, path, .. } => json!({"op":"extract","file":file,"path":path}),
+        ForgetFile { file, .. } => json!({"op":"forget_file","file":file}),
+        Backup { path } => json!({"op":"backup","path":path}),
+        Export { path, project, .. } => json!({"op":"export","path":path,"project":project}),
+        Verify => json!({"op":"verify"}),
+    };
+    v.execute(req)
+}
+
+fn main() -> Result<()> {
+    let result = run(Cli::parse())?;
+    let mut out = io::stdout().lock();
+    serde_json::to_writer_pretty(&mut out, &result)?;
+    writeln!(out)?;
+    Ok(())
+}
