@@ -31,6 +31,15 @@ fn verify(db: &Connection) -> Result<()> {
             AND NOT EXISTS(SELECT 1 FROM messages m JOIN conversations c ON c.id=m.conversation
               WHERE c.sensitive=?1 AND m.id NOT IN (SELECT rowid FROM {table}))"),[sensitive],|r|r.get::<_,bool>(0))?,"Index membership mismatch");
     }
+    ensure!(
+        !db.prepare(
+            "SELECT 1 FROM files f LEFT JOIN conversations c ON f.conversation=c.id
+            WHERE (f.protected AND (f.sensitive=0 OR f.conversation IS NOT NULL))
+            OR f.sensitive<>c.sensitive OR f.project<>c.project"
+        )?
+        .exists([])?,
+        "Inconsistent file classification"
+    );
     let mut stmt = db.prepare("SELECT sha256,data FROM blobs")?;
     let mut rows = stmt.query([])?;
     while let Some(r) = rows.next()? {

@@ -80,6 +80,10 @@ pub(crate) fn sensitivity(db: &Connection, id: i64, sensitive: bool) -> Result<(
         index(db, r.get(0)?, r.get_ref(1)?.as_str()?, &title, sensitive)?;
     }
     db.execute(
+        "UPDATE files SET sensitive=? WHERE conversation=?",
+        params![sensitive, id],
+    )?;
+    db.execute(
         "UPDATE conversations SET sensitive=?,updated=unixepoch() WHERE id=?",
         params![sensitive, id],
     )?;
@@ -175,7 +179,7 @@ pub(crate) fn save_file(
             );
         }
         db.execute(
-            "UPDATE files SET protected=1,conversation=NULL WHERE sha256=?",
+            "UPDATE files SET protected=1,sensitive=1,conversation=NULL WHERE sha256=?",
             [&sha],
         )?;
         for c in linked {
@@ -190,8 +194,15 @@ pub(crate) fn save_file(
         )
         .optional()?
     {
-        if sensitive && let Some(c) = conversation {
-            sensitivity(db, c, true)?;
+        if sensitive {
+            if let Some(c) = conversation {
+                sensitivity(db, c, true)?;
+            } else {
+                db.execute(
+                    "UPDATE files SET sensitive=1 WHERE project=? AND name=? AND sha256=?",
+                    params![project, name, sha],
+                )?;
+            }
         }
         return Ok(false);
     }
@@ -241,8 +252,10 @@ pub(crate) fn save_file(
         params![sha, bytes],
     )?;
     db.execute(
-        "INSERT INTO files(project,name,sha256,protected,conversation) VALUES(?,?,?,?,?)",
-        params![project, name, sha, protected, conversation],
+        "INSERT INTO files(project,name,sha256,protected,conversation,sensitive,stored_at,version)
+          VALUES(?1,?2,?3,?4,?5,coalesce((SELECT sensitive FROM conversations WHERE id=?5),?6),unixepoch(),
+            (SELECT coalesce(max(version),0)+1 FROM files WHERE project=?1 AND name=?2))",
+        params![project, name, sha, protected, conversation, sensitive || protected || crate::looks_sensitive(&name)],
     )?;
     Ok(true)
 }
@@ -332,20 +345,43 @@ impl Vault {
         path: &Path,
         format: &str,
     ) -> Result<Value> {
+        let temporary = self.password.is_none();
+        ensure!(
+            !temporary || format != "legacy",
+            "Archive import disabled in incognito"
+        );
         self.ingest(project, sensitive, |emit| {
-            if format != "file" {
+            if !temporary && format != "file" {
                 return mnemos_importers::import_export(path, format, emit);
             }
-            let bytes = mnemos_importers::read_attachment(path)?;
+            let protected = mnemos_importers::protected_path(path);
+            ensure!(
+                !protected || format == "file",
+                "Protected files require attachment import"
+            );
+            let max = if temporary { 8 << 20 } else { MAX_FILE };
+            let bytes = mnemos_importers::read_attachment_limited(path, max)?;
+            ensure!(
+                !temporary || !bytes.starts_with(b"PK\x03\x04"),
+                "Archive import disabled in incognito"
+            );
             let name = path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .context("Invalid file name")?;
-            emit(Entry::File {
-                path: name.into(),
-                bytes,
-                protected: false,
-            })
+            if format == "file" {
+                emit(Entry::File {
+                    path: name.into(),
+                    bytes,
+                    protected,
+                })
+            } else {
+                let title = path.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
+                for c in mnemos_importers::parse(format, title, &bytes)? {
+                    emit(Entry::Conversation(c))?;
+                }
+                Ok(())
+            }
         })
     }
 
@@ -379,7 +415,8 @@ impl Vault {
                 [project, id],
             )?;
             tx.execute(
-                "UPDATE files SET project=? WHERE conversation=?",
+                "UPDATE files SET project=?1,version=(SELECT coalesce(max(v.version),0)+1 FROM files v WHERE v.project=?1 AND v.name=files.name)
+                 WHERE conversation=?2 AND project<>?1",
                 [project, id],
             )?;
             touch(&tx, project)?;
@@ -394,6 +431,30 @@ impl Vault {
         touch(&tx, old)?;
         tx.commit()?;
         Ok(json!({"id":id}))
+    }
+
+    pub(crate) fn file_sensitivity(&mut self, id: i64, sensitive: bool) -> Result<Value> {
+        let tx = self.db.transaction()?;
+        let (project, protected, conversation): (i64, bool, Option<i64>) = tx.query_row(
+            "SELECT project,protected,conversation FROM files WHERE id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        ensure!(
+            !protected || sensitive,
+            "Protected files must remain private"
+        );
+        if let Some(source) = conversation {
+            sensitivity(&tx, source, sensitive)?;
+        } else {
+            tx.execute(
+                "UPDATE files SET sensitive=? WHERE id=?",
+                params![sensitive, id],
+            )?;
+        }
+        touch(&tx, project)?;
+        tx.commit()?;
+        Ok(json!({"id":id,"sensitive":sensitive}))
     }
 
     pub(crate) fn forget_file(&mut self, id: i64) -> Result<Value> {

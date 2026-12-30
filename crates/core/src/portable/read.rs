@@ -370,9 +370,12 @@ fn locate(files: &[Attachment], directories: &[PathBuf]) -> Result<HashMap<Strin
         );
         let root = selected.canonicalize()?;
         ensure!(
-            root.file_name()
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| !s.starts_with('.') && !is_protected(s)),
+            !mnemos_importers::protected_path(&root)
+                && !mnemos_importers::protected_path(selected)
+                && root
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|s| !s.starts_with('.') && !is_protected(s)),
             "Protected directory excluded"
         );
         for entry in fs::read_dir(&root)? {
@@ -388,13 +391,7 @@ fn locate(files: &[Attachment], directories: &[PathBuf]) -> Result<HashMap<Strin
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
-            if name.starts_with('.')
-                || is_protected(&name)
-                || matches!(
-                    name.as_str(),
-                    "id_rsa" | "id_dsa" | "id_ed25519" | "id_ecdsa"
-                )
-            {
+            if name.starts_with('.') || is_protected(&name) {
                 continue;
             }
             let len = entry.metadata()?.len();

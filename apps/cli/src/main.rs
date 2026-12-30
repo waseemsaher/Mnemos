@@ -189,6 +189,12 @@ enum Command {
         #[arg(long, required = true)]
         confirm: bool,
     },
+    /// Change a file's sensitivity, including its indexed text
+    FileSensitivity {
+        file: i64,
+        #[arg(value_parser=clap::value_parser!(bool),action=clap::ArgAction::Set)]
+        sensitive: bool,
+    },
     Files {
         #[arg(long)]
         project: Option<i64>,
@@ -423,6 +429,9 @@ fn run(cli: Cli) -> Result<Value> {
             sensitive,
         } => json!({"op":"sensitivity","conversation":conversation,"sensitive":sensitive}),
         Forget { conversation, .. } => json!({"op":"forget","conversation":conversation}),
+        FileSensitivity { file, sensitive } => {
+            json!({"op":"file_sensitivity","file":file,"sensitive":sensitive})
+        }
         Files { project, page } => {
             json!({"op":"files","project":project,"limit":page.limit,"offset":page.offset})
         }

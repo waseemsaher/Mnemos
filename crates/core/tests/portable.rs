@@ -661,3 +661,52 @@ fn migration_never_inherits_sharing_permissions() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn sensitive_binary_and_large_text_keep_flags_in_portable_inventory() -> Result<()> {
+    let d = tempdir()?;
+    let root = d.path();
+    let mut src = Vault::create(&root.join("files.vault"), PASS)?;
+    src.execute(json!({"op":"project","name":"Atlas"}))?;
+    for (file, data) in [
+        ("manual.txt", vec![b'g'; (4 << 20) + 1]),
+        ("map.bin", vec![32, 0, 0, 202]),
+    ] {
+        let path = root.join(file);
+        fs::write(&path, data)?;
+        src.execute(
+            json!({"op":"import_file","project":1,"path":path,"format":"file","sensitive":true}),
+        )?;
+    }
+    for kind in ["full", "lightweight"] {
+        let path = root.join(format!("opaque-{kind}.zip"));
+        let mut zip = package(&mut src, &path, kind)?;
+        let data = manifest(&mut zip)?;
+        let files = data["files"].as_array().unwrap();
+        assert_eq!(files.len(), 2);
+        for file in files {
+            assert_eq!(file["sensitive"], true);
+            assert!(file["index_conversation"].is_null());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn reconstruction_cannot_use_a_subfolder_of_private() -> Result<()> {
+    let d = tempdir()?;
+    let mut source = seeded(d.path())?;
+    let light = d.path().join("light.zip");
+    package(&mut source, &light, "lightweight")?;
+    let nested = d.path().join("Private").join("docs");
+    fs::create_dir_all(&nested)?;
+    fs::write(nested.join("=sum(1+1).txt"), "TextAttachment")?;
+    let mut destination = Vault::create(&d.path().join("dest.vault"), PASS)?;
+    assert!(
+        destination
+            .execute(json!({"op":"reconstruct","path":light,"directories":[nested]}))
+            .is_err()
+    );
+    assert_eq!(destination.execute(json!({"op":"stats"}))?["projects"], 0);
+    Ok(())
+}

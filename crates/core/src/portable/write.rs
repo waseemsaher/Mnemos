@@ -236,9 +236,10 @@ impl Writer<'_> {
 
     fn files(&mut self, db: &Connection, selected: Option<i64>) -> Result<()> {
         let mut query = db.prepare(
-            "SELECT f.project,f.name,f.sha256,length(b.data),f.protected,coalesce(c.sensitive,0),f.conversation
-             FROM files f JOIN blobs b ON f.sha256=b.sha256 LEFT JOIN conversations c ON f.conversation=c.id
-             WHERE (?1 IS NULL OR f.project=?1) ORDER BY f.id")?;
+            "SELECT f.project,f.name,f.sha256,length(b.data),f.protected,f.sensitive,f.conversation
+             FROM files f JOIN blobs b ON f.sha256=b.sha256
+             WHERE (?1 IS NULL OR f.project=?1) ORDER BY f.id",
+        )?;
         let mut blob = db.prepare("SELECT data FROM blobs WHERE sha256=?")?;
         let mut rows = query.query([selected])?;
         let mut seen = HashSet::new();

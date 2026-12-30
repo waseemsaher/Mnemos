@@ -10,7 +10,7 @@ use rusqlite::{Connection, OpenFlags, limits::Limit};
 use tempfile::NamedTempFile;
 use zeroize::Zeroizing;
 
-pub(crate) const VERSION: i64 = 3;
+pub(crate) const VERSION: i64 = 4;
 pub(crate) const APPLICATION: i64 = 0x4d4e454d;
 
 pub fn default_path() -> Result<PathBuf> {
@@ -122,6 +122,9 @@ fn migrate(db: &mut Connection, new: bool) -> Result<()> {
         if current < 3 {
             tx.execute_batch(include_str!("migrations/003_permissions.sql"))?;
         }
+        if current < 4 {
+            tx.execute_batch(include_str!("migrations/004_files.sql"))?;
+        }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }
@@ -198,6 +201,9 @@ impl Vault {
     pub fn incognito() -> Result<Self> {
         let mut db = Connection::open_in_memory()?;
         setup(&db)?;
+        // Bound in-memory page storage independently of importer limits.
+        let size: i64 = db.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+        db.pragma_update(None, "max_page_count", (64_i64 << 20) / size)?;
         migrate(&mut db, true)?;
         Ok(Self { db, password: None })
     }
