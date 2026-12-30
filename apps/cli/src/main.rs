@@ -94,6 +94,36 @@ enum Command {
     Init,
     /// Count managed data and show database size
     Stats,
+    /// Inspect the vault's privacy policy or choose a profile
+    Privacy {
+        #[arg(long,value_parser=["standard","private_cloud","local_only"])]
+        mode: Option<String>,
+    },
+    /// Set a project permission for browser, local-ai or mcp:CLIENT
+    Permit {
+        #[arg(long)]
+        project: i64,
+        #[arg(long)]
+        client: String,
+        #[arg(long,value_parser=["read","write","ask","deny"])]
+        access: String,
+        /// Duration in minutes (1-43200). Required for MCP read and write
+        #[arg(long)]
+        minutes: Option<u32>,
+    },
+    /// Hide a conversation or category from a client. Use --remove to undo
+    Exclude {
+        #[arg(long)]
+        project: i64,
+        #[arg(long)]
+        client: String,
+        #[arg(long, conflicts_with = "kind", required_unless_present = "kind")]
+        conversation: Option<i64>,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        remove: bool,
+    },
     /// Create a project, or set its aliases by repeating --alias
     Project {
         name: String,
@@ -328,6 +358,24 @@ fn run(cli: Cli) -> Result<Value> {
     drop(password);
     let req = match cli.command {
         Init | Stats | Restore { .. } => json!({"op":"stats"}),
+        Privacy { mode } => json!({"op":"privacy","mode":mode}),
+        Permit {
+            project,
+            client,
+            access,
+            minutes,
+        } => {
+            json!({"op":"permit","project":project,"client":client,"access":access,"minutes":minutes})
+        }
+        Exclude {
+            project,
+            client,
+            conversation,
+            kind,
+            remove,
+        } => {
+            json!({"op":"exclude","project":project,"client":client,"conversation":conversation,"kind":kind,"blocked":!remove})
+        }
         Projects => json!({"op":"projects"}),
         Project { name, aliases } => {
             json!({"op":"project","name":name,"aliases":(!aliases.is_empty()).then_some(aliases)})

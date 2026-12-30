@@ -1,0 +1,287 @@
+use anyhow::Result;
+use mnemos_core::Vault;
+use serde_json::{Value, json};
+use std::fs;
+use tempfile::tempdir;
+
+const CLIENT: &str = "mcp:editor";
+const PASS: &str = "synthetic test passphrase";
+
+fn populate(v: &mut Vault) -> Result<()> {
+    for name in ["Atlas", "Atlas private"] {
+        v.execute(json!({"op":"project","name":name}))?;
+    }
+    for (project, title, sensitive) in [
+        (1, "First", false),
+        (1, "Sensitive", true),
+        (2, "Other", false),
+    ] {
+        v.execute(json!({"op":"import","project":project,"title":title,"sensitive":sensitive,"data":format!("SQLite {title}")}))?;
+    }
+    v.execute(json!({"op":"remember","project":1,"kind":"decision","source_conversation":1,
+        "status":"decided","pinned":true,"confidence":100,"sensitive":false,"content":"SQLite for local search"}))?;
+    Ok(())
+}
+fn request(op: &str) -> Value {
+    json!({"op":op,"project":1})
+}
+fn permit(client: &str, access: &str) -> Value {
+    json!({"op":"permit","client":client,"access":access,"minutes":5,"project":1})
+}
+fn category(kind: &str, blocked: bool) -> Value {
+    json!({"op":"exclude","project":1,"client":CLIENT,"kind":kind,"blocked":blocked})
+}
+fn demo() -> Result<Vault> {
+    let mut v = Vault::incognito()?;
+    populate(&mut v)?;
+    v.execute(permit(CLIENT, "read"))?;
+    Ok(v)
+}
+
+#[test]
+fn reject_ambient_discovery_and_owner_commands() -> Result<()> {
+    let mut v = demo()?;
+    let info = request("project_info");
+    assert_eq!(
+        v.execute_as(CLIENT, info.clone())?,
+        json!({"id":1,"name":"Atlas","access":"read"})
+    );
+    for client in ["mcp:another", "mcp:", "mcp:../../", "unknown", "MCP:editor"] {
+        assert!(v.execute_as(client, info.clone()).is_err());
+    }
+    for op in [
+        "stats",
+        "projects",
+        "permit",
+        "privacy",
+        "exclude",
+        "backup",
+        "verify",
+        "export",
+        "forget",
+        "memory",
+        "remember",
+        "messages",
+        "revise",
+        "conversation",
+        "reconstruct",
+    ] {
+        assert!(v.execute_as(CLIENT, request(op)).is_err(), "{op}");
+    }
+    for req in [
+        json!({"op":"search","project":2}),
+        json!({"op":"search","project":1,"limit":21}),
+        json!({"op":"search","project":1,"shareable_only":false}),
+        json!({"op":"search","project":1,"client":"browser"}),
+        json!({"op":"search"}),
+        json!({"op":"context","project":1,"budget":5001}),
+        json!({"op":"search","project":1,"kind":"other"}),
+    ] {
+        assert!(v.execute_as(CLIENT, req).is_err());
+    }
+    for req in [
+        json!({"op":"permit","project":1,"client":CLIENT,"access":"read"}),
+        json!({"op":"permit","project":1,"client":CLIENT,"access":"read","minutes":43201}),
+        permit("local-ai", "write"),
+        permit(CLIENT, "admin"),
+        json!({"op":"exclude","project":1,"client":CLIENT,"conversation":3,"blocked":true}),
+    ] {
+        assert!(v.execute(req).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn scope_is_applied_before_recent_keyword_results_and_context() -> Result<()> {
+    let mut v = demo()?;
+    let kw = json!({"op":"search","project":1,"query":"SQLite"});
+    let decision = json!({"op":"search","project":1,"kind":"decision","query":"SQLite"});
+    let c = json!({"op":"search","project":1,"kind":"conversation"});
+    let ctx = json!({"op":"context","project":1,"query":"SQLite"});
+    for req in [kw.clone(), request("search")] {
+        let rows = v.execute_as(CLIENT, req)?;
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        for hit in rows.as_array().unwrap() {
+            assert_eq!(hit["project"], 1);
+            assert_eq!(hit["sensitive"], false);
+        }
+    }
+    assert_eq!(
+        v.execute_as(CLIENT, decision.clone())?[0]["conversation"],
+        4
+    );
+    assert_eq!(v.execute_as(CLIENT, c.clone())?[0]["conversation"], 1);
+    v.execute(category("decision", true))?;
+    assert_eq!(v.execute_as(CLIENT, decision.clone())?, json!([]));
+    assert_eq!(
+        v.execute_as(CLIENT, ctx.clone())?["sources"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    v.execute(category("decision", false))?;
+    for kind in ["memory", "conversation"] {
+        v.execute(category(kind, true))?;
+        assert_eq!(v.execute_as(CLIENT, decision.clone())?, json!([]));
+        if kind == "conversation" {
+            assert_eq!(v.execute_as(CLIENT, c.clone())?, json!([]));
+        }
+        v.execute(category(kind, false))?;
+    }
+    v.execute(json!({"op":"exclude","project":1,"client":CLIENT,"conversation":1,"blocked":true}))?;
+    for req in [kw, request("search"), decision, c] {
+        assert_eq!(v.execute_as(CLIENT, req)?, json!([]));
+    }
+    for req in [ctx, request("context")] {
+        assert_eq!(v.execute_as(CLIENT, req.clone())?["text"], "");
+        assert_eq!(
+            v.execute_as("local-ai", req)?["sources"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+    assert_eq!(
+        v.execute(json!({"op":"search","query":"SQLite"}))?
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    Ok(())
+}
+
+#[test]
+fn separate_live_clients_recheck_revocation_and_snapshot_never_restores_mcp_access() -> Result<()> {
+    let d = tempdir()?;
+    let file = d.path().join("library");
+    let backup = d.path().join("backup");
+    let mut owner = Vault::create(&file, PASS)?;
+    populate(&mut owner)?;
+    let mut client = Vault::open(&file, PASS)?;
+    for access in ["ask", "deny", "read", "write", "deny", "read"] {
+        owner.execute(permit(CLIENT, access))?;
+        assert_eq!(
+            client.execute_as(CLIENT, request("context")).is_ok(),
+            matches!(access, "read" | "write")
+        );
+    }
+    owner.execute(permit("browser", "deny"))?;
+    let list = client.execute_as("browser", json!({"op":"projects"}))?;
+    assert_eq!(list, json!([{"id":2,"name":"Atlas private"}]));
+    assert!(client.execute_as("browser", request("search")).is_err());
+    owner.execute(json!({"op":"backup","path":backup}))?;
+    client.execute_as(CLIENT, request("context"))?;
+    for mut copy in [
+        Vault::open(&backup, PASS)?,
+        Vault::restore(&file, &d.path().join("copy"), PASS)?,
+    ] {
+        for label in [CLIENT, "browser"] {
+            assert!(copy.execute_as(label, request("context")).is_err());
+        }
+    }
+    // Expire without a time-dependent sleep.
+    let db = rusqlite::Connection::open(&file)?;
+    db.key(Some("main"), PASS, false)?;
+    db.execute(
+        "UPDATE permissions SET expires=unixepoch()-1 WHERE client=?",
+        [CLIENT],
+    )?;
+    assert!(client.execute_as(CLIENT, request("context")).is_err());
+    Ok(())
+}
+
+#[test]
+fn proposals_are_private_and_duplicate_response_does_not_reveal_private_history() -> Result<()> {
+    let mut v = demo()?;
+    let propose =
+        json!({"op":"propose","project":1,"kind":"preference","content":"Prefer stone paths"});
+    assert!(v.execute_as(CLIENT, propose.clone()).is_err());
+    v.execute(permit(CLIENT, "write"))?;
+    for _ in 0..2 {
+        assert_eq!(
+            v.execute_as(CLIENT, propose.clone())?,
+            json!({"accepted":true})
+        );
+    }
+    let saved = v.execute(json!({"op":"memory","id":5}))?;
+    assert_eq!(saved["sensitive"], true);
+    assert_eq!(saved["status"], "suggested");
+    assert_eq!(saved["tags"], json!([CLIENT]));
+    assert_eq!(
+        v.execute_as(CLIENT, json!({"op":"search","project":1,"query":"stone"}))?,
+        json!([])
+    );
+    v.execute(category("preference", true))?;
+    assert!(v.execute_as(CLIENT, propose).is_err());
+    assert_eq!(v.execute(json!({"op":"privacy"}))?["memories"], 2);
+    Ok(())
+}
+
+#[test]
+fn profiles_protect_new_imports_and_block_external_handoffs() -> Result<()> {
+    let mut v = demo()?;
+    let item = json!({"op":"import","project":1,"format":"txt","title":"Light","source":"Manual","data":"Marigold","sensitive":false});
+    v.execute(permit("browser", "read"))?;
+    assert!(v.execute_as("browser", item.clone()).is_err());
+    v.execute(permit("browser", "write"))?;
+    v.execute(json!({"op":"privacy","mode":"private_cloud"}))?;
+    assert_eq!(
+        v.execute(json!({"op":"stats"}))?["privacy"],
+        "private_cloud"
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            v.execute_as("browser", item.clone())?,
+            json!({"accepted":true})
+        );
+    }
+    v.execute(json!({"op":"import","project":1,"title":"Window","data":"Marigold"}))?;
+    let find = json!({"op":"search","project":1,"query":"Marigold"});
+    assert_eq!(v.execute_as("browser", find.clone())?, json!([]));
+    assert_eq!(v.execute(find)?.as_array().unwrap().len(), 2);
+    v.execute(json!({"op":"privacy","mode":"local_only"}))?;
+    assert!(v.execute_as("browser", request("context")).is_err());
+    assert!(v.execute_as(CLIENT, request("project_info")).is_err());
+    v.execute_as("browser", request("search"))?;
+    v.execute_as("local-ai", request("context"))?;
+    v.execute(json!({"op":"privacy","mode":"standard"}))?;
+    v.execute_as(CLIENT, request("context"))?;
+    Ok(())
+}
+
+#[test]
+fn protected_duplicates_do_not_delete_files_or_dependent_memories() -> Result<()> {
+    let d = tempdir()?;
+    let mut v = demo()?;
+    for name in ["note.md", "private.gpg"] {
+        let path = d.path().join(name);
+        fs::write(&path, "Iris source file")?;
+        let import = json!({"op":"import_file","project":1,"format":"file","path":path});
+        if name == "note.md" {
+            v.execute(import)?;
+            v.execute(json!({"op":"remember","project":1,"kind":"decision","source_conversation":5,
+                "status":"decided","pinned":true,"confidence":100,"sensitive":false,"content":"Iris petals"}))?;
+        } else {
+            assert!(v.execute(import).is_err());
+        }
+    }
+    let files = v.execute(json!({"op":"files"}))?;
+    assert_eq!(files.as_array().unwrap().len(), 1);
+    assert_eq!(files[0]["indexed"], true);
+    let search = json!({"op":"search","project":1,"query":"iris"});
+    assert_eq!(
+        v.execute_as(CLIENT, search.clone())?
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    v.execute(category("attachment", true))?;
+    assert_eq!(v.execute_as(CLIENT, search.clone())?, json!([]));
+    assert_eq!(v.execute(search)?.as_array().unwrap().len(), 2);
+    v.execute(json!({"op":"verify"}))?;
+    Ok(())
+}

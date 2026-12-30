@@ -65,6 +65,8 @@ impl Vault {
         let copy = (|| -> Result<()> {
             let tx = self.db.transaction()?;
             tx.query_row("SELECT sqlcipher_export('snapshot')", [], |_| Ok(()))?;
+            // A copy must never reactivate an integration grant after revocation.
+            tx.execute("UPDATE snapshot.permissions SET access='deny',expires=NULL WHERE client LIKE 'mcp:%'",[])?;
             tx.pragma_update(Some("snapshot"), "application_id", APPLICATION)?;
             tx.pragma_update(Some("snapshot"), "user_version", VERSION)?;
             tx.commit()?;
@@ -91,6 +93,10 @@ impl Vault {
         );
         let mut staged = Self::open(tmp.path(), passphrase)?;
         staged.verify()?;
+        staged.db.execute(
+            "UPDATE permissions SET access='deny',expires=NULL WHERE client LIKE 'mcp:%'",
+            [],
+        )?;
         drop(staged);
         persist(tmp, to)?;
         Self::open(to, passphrase)

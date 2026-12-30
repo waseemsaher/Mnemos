@@ -10,6 +10,22 @@ use std::path::PathBuf;
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Stats,
+    Privacy {
+        mode: Option<String>,
+    },
+    Permit {
+        project: i64,
+        client: String,
+        access: String,
+        minutes: Option<u32>,
+    },
+    Exclude {
+        project: i64,
+        client: String,
+        conversation: Option<i64>,
+        kind: Option<String>,
+        blocked: bool,
+    },
     Projects,
     Project {
         name: String,
@@ -186,10 +202,13 @@ impl Vault {
         let req: Request =
             serde_json::from_value(request).map_err(|_| anyhow::anyhow!("Invalid request"))?;
         match req {
+            Privacy{mode}=>self.privacy(mode.as_deref()),
+            Permit{project,client,access,minutes}=>self.permit(project,&client,&access,minutes),
+            Exclude{project,client,conversation,kind,blocked}=>self.exclude(project,&client,conversation,kind.as_deref(),blocked),
             Stats=>Ok(self.db.query_row("SELECT (SELECT count(*) FROM projects),(SELECT count(*) FROM conversations),
-                (SELECT count(*) FROM messages),(SELECT count(*) FROM files),(SELECT page_count FROM pragma_page_count)*(SELECT page_size FROM pragma_page_size),last_backup FROM metadata",[],|r|Ok(json!({
+                (SELECT count(*) FROM messages),(SELECT count(*) FROM files),(SELECT page_count FROM pragma_page_count)*(SELECT page_size FROM pragma_page_size),last_backup,privacy FROM metadata",[],|r|Ok(json!({
                 "projects":r.get::<_,i64>(0)?,"conversations":r.get::<_,i64>(1)?,"messages":r.get::<_,i64>(2)?,
-                "files":r.get::<_,i64>(3)?,"bytes":r.get::<_,i64>(4)?,"last_backup":r.get::<_,Option<i64>>(5)?
+                "files":r.get::<_,i64>(3)?,"bytes":r.get::<_,i64>(4)?,"last_backup":r.get::<_,Option<i64>>(5)?,"privacy":r.get::<_,String>(6)?
             })))?),
             Projects=>self.list("SELECT id,name,aliases,updated,(SELECT count(*) FROM conversations WHERE project=p.id),(SELECT count(*) FROM files WHERE project=p.id) FROM projects p ORDER BY updated DESC,id DESC",[],|r| Ok(json!({
                 "id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?,"aliases":serde_json::from_str::<Vec<String>>(r.get_ref(2)?.as_str()?)?,

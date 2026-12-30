@@ -35,6 +35,8 @@ mnemos --vault recovered.vault verify
 mnemos --vault recovered.vault projects
 ```
 
+Portable packages omit client grants and exclusions. All incoming transcripts, indexed files, memory records and excerpts are marked sensitive on import, including exact duplicates of existing entries. Review them locally before explicitly making them shareable in the destination. An encrypted snapshot is the choice for preserving the library’s sensitivity flags and client exclusions. MCP grants require fresh approval after recovery.
+
 Use a fresh vault for isolation or to recreate the current catalog. Importing into an existing vault is additive. Project names match exactly. Existing aliases win during conflicts. Same-title conversations and same-name files with different content are retained separately. Repeated imports count exact duplicates and never remove an existing sensitivity flag. Context-only import saves quoted excerpts with an unknown speaker and source `portable-context`. Incoming excerpts stay private pending review. It never promotes them to verified facts.
 
 The import report counts created projects, imported conversations, memory records, files, omitted payloads, duplicate records and conflicts. A conflict can mean different aliases, a new conversation under an existing title and source, or a second version of an existing filename. No automatic deletions occur. A failed merge rolls back the transaction. Omitted metadata stays in the portable ZIP, so keep that file to reconstruct later.

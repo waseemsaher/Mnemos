@@ -607,3 +607,57 @@ fn portable_schema_one_still_restores_and_cycles_are_rejected() -> Result<()> {
     assert_eq!(dest.execute(json!({"op":"memories"}))?, json!([]));
     Ok(())
 }
+
+#[test]
+fn migration_never_inherits_sharing_permissions() -> Result<()> {
+    let d = tempdir()?;
+    let folder = d.path().join("synthetic-documents");
+    fs::create_dir(&folder)?;
+    let root = folder.as_path();
+    let mut source = seeded(root)?;
+    let full = root.join("full.zip");
+    let light = root.join("light.zip");
+    let diff = root.join("inc.zip");
+    package(&mut source, &full, "full")?;
+    package(&mut source, &light, "lightweight")?;
+    source.execute(json!({"op":"incremental","base":full,"path":diff,"project":1}))?;
+    for (i, request) in [
+        json!({"op":"import_portable","path":full}),
+        json!({"op":"import_portable","path":light}),
+        json!({"op":"import_incremental","path":diff,"base":full}),
+        json!({"op":"reconstruct","path":light,"directories":[root]}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut dest = Vault::create(&root.join(format!("next-{i}")), PASS)?;
+        dest.execute(json!({"op":"project","name":"Madar"}))?;
+        dest.execute(
+            json!({"op":"permit","project":1,"access":"read","client":"mcp:fiction","minutes":5}),
+        )?;
+        if i > 0 {
+            dest.execute(json!({"op":"privacy","mode":"private_cloud"}))?;
+        }
+        dest.execute(request)?;
+        let local = dest.execute(json!({"op":"search","project":1}))?;
+        assert_eq!(local.as_array().unwrap().len(), if i == 1 { 2 } else { 3 });
+        assert!(
+            local
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["sensitive"] == true)
+        );
+        for client in ["browser", "local-ai", "mcp:fiction"] {
+            assert_eq!(
+                dest.execute_as(client, json!({"op":"search","project":1}))?,
+                json!([])
+            );
+            assert_eq!(
+                dest.execute_as(client, json!({"op":"context","project":1}))?["text"],
+                ""
+            );
+        }
+    }
+    Ok(())
+}

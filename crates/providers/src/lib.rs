@@ -138,10 +138,13 @@ fn select(vault: &mut Vault, project: i64, task: &Task) -> Result<Selection> {
             if let Some(query) = &ctx.query {
                 check_text(query)?;
             }
-            let context = vault.execute(json!({
-                "op":"context", "project":project, "budget":ctx.budget, "level":4,
-                "query":ctx.query, "conversation":ctx.conversation
-            }))?;
+            let context = vault.execute_as(
+                "local-ai",
+                json!({
+                    "op":"context", "project":project, "budget":ctx.budget, "level":4,
+                    "query":ctx.query, "conversation":ctx.conversation
+                }),
+            )?;
             let text = context["text"].as_str().unwrap_or_default();
             ensure!(
                 !text.is_empty() && !looks_sensitive(text),

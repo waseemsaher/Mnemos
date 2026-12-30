@@ -153,7 +153,7 @@ function connect() {
   }
   void perform(async api => {
     const result = await api.request({ op: 'hello' })
-    if (result.protocol !== 1) throw new HostError('offline')
+    if (result.protocol !== 2) throw new HostError('offline')
     return () => {
       status('Connected', true)
       el('unlock').hidden = false
@@ -294,10 +294,10 @@ submit('save', () => {
   void perform(async api => {
     const result = await api.request({ op: 'import', project: Number(project.value), title, source, data, sensitive })
     return () => {
+      if (!result.accepted) return notice('Save failed. Check access and retry.', true)
       clearProject()
-      notice(result.imported > 0
-        ? 'Saved locally.' + (sensitive ? ' Hidden from extension search and context.' : ' Detected sensitive text stays private.')
-        : 'Already in this project. No duplicate saved.')
+      notice('Saved locally. Identical imports are stored once.' +
+        (sensitive ? ' Hidden from extension search and context.' : ' Detected sensitive text stays private.'))
     }
   })
 })

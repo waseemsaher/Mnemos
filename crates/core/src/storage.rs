@@ -10,7 +10,7 @@ use rusqlite::{Connection, OpenFlags, limits::Limit};
 use tempfile::NamedTempFile;
 use zeroize::Zeroizing;
 
-pub(crate) const VERSION: i64 = 2;
+pub(crate) const VERSION: i64 = 3;
 pub(crate) const APPLICATION: i64 = 0x4d4e454d;
 
 pub fn default_path() -> Result<PathBuf> {
@@ -98,13 +98,29 @@ fn migrate(db: &mut Connection, new: bool) -> Result<()> {
     }
     if version < VERSION {
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let current: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        // Another process can migrate while this connection waits for the lock.
+        let (current_app, current): (i64, i64) = tx.query_row(
+            "SELECT application_id,user_version FROM pragma_application_id,pragma_user_version",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        ensure!(
+            if new {
+                current_app == 0 && current == 0
+            } else {
+                current_app == APPLICATION && (version..=VERSION).contains(&current)
+            },
+            "Vault changed during migration. Check the application version"
+        );
         if current == 0 && new {
             tx.execute_batch(include_str!("schema.sql"))?;
             tx.pragma_update(None, "application_id", APPLICATION)?;
         }
         if current < 2 {
             tx.execute_batch(include_str!("migrations/002_memories.sql"))?;
+        }
+        if current < 3 {
+            tx.execute_batch(include_str!("migrations/003_permissions.sql"))?;
         }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;

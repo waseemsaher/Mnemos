@@ -4,6 +4,7 @@ mod backup;
 mod data;
 mod memory;
 mod portable;
+mod privacy;
 mod retrieval;
 mod storage;
 

@@ -78,7 +78,7 @@ fn native_process_enforces_scopes_modes_and_current_consent() {
     let context = json!({"op":"context","project":1,"budget":500,"level":2});
     assert_eq!(
         send(&mut local, json!({"op":"hello"}))["data"]["protocol"],
-        1
+        2
     );
     assert_eq!(send(&mut local, search.clone())["error"], "locked");
     assert_eq!(
@@ -89,8 +89,14 @@ fn native_process_enforces_scopes_modes_and_current_consent() {
         "unlock"
     );
     login(&mut local, "local");
-    assert_eq!(send(&mut local, import.clone())["data"]["imported"], 1);
-    assert_eq!(send(&mut local, import.clone())["data"]["duplicates"], 1);
+    assert_eq!(
+        send(&mut local, import.clone())["data"],
+        json!({"accepted":true})
+    );
+    assert_eq!(
+        send(&mut local, import.clone())["data"],
+        json!({"accepted":true})
+    );
     assert_eq!(send(&mut local, context.clone())["error"], "denied");
     for (project, sensitive, data) in [(1, true, "مدار hidden"), (2, false, "مدار private")]
     {
@@ -98,7 +104,7 @@ fn native_process_enforces_scopes_modes_and_current_consent() {
         item["sensitive"] = json!(sensitive);
         item["data"] = json!(data);
         item["project"] = json!(project);
-        assert_eq!(send(&mut local, item)["data"]["imported"], 1);
+        assert_eq!(send(&mut local, item)["data"], json!({"accepted":true}));
     }
     finish(local);
     let mut read_only = host(dir.path(), ORIGIN);

@@ -257,7 +257,9 @@ impl Package {
             let conflict = tx
                 .prepare_cached("SELECT 1 FROM files WHERE project=? AND name=?")?
                 .exists(params![id, file.name])?;
-            if data::save_file(&tx, id, file.name.clone(), bytes, false, file.sensitive)? {
+            // Portable packages cannot carry authority into another account.
+            // A missing client exclusion must never broaden a file's audience.
+            if data::save_file(&tx, id, file.name.clone(), bytes, false, true)? {
                 report.files += 1;
                 report.conflicts += usize::from(conflict);
                 changed.insert(id);
@@ -332,7 +334,9 @@ impl Report {
         let conflict = db
             .prepare_cached("SELECT 1 FROM conversations WHERE project=? AND title=? AND source=?")?
             .exists(params![project, record.title, record.source])?;
-        let (id, added) = data::insert(db, project, record, false, false)?;
+        // Imported transcripts, like claims and originals, require fresh
+        // approval in the destination vault even when marked public by the sender.
+        let (id, added) = data::insert(db, project, record, true, false)?;
         if added {
             self.imported += 1;
             self.conflicts += usize::from(conflict);

@@ -168,6 +168,12 @@ pub(crate) fn save_file(
             .prepare("SELECT conversation FROM files WHERE sha256=? AND conversation IS NOT NULL")?
             .query_map([&sha], |r| r.get::<_, i64>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        for &id in &linked {
+            ensure!(
+                crate::memory::derived(db, id)?.is_empty(),
+                "A protected duplicate would remove a memory source. Review linked memories first"
+            );
+        }
         db.execute(
             "UPDATE files SET protected=1,conversation=NULL WHERE sha256=?",
             [&sha],
@@ -289,6 +295,7 @@ impl Vault {
             .db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         project_exists(&tx, project)?;
+        let sensitive = sensitive || crate::privacy::mode(&tx)? == "private_cloud";
         let mut count = Counts::default();
         load(&mut |entry| {
             match entry {

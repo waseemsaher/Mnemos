@@ -26,7 +26,7 @@ struct Hit {
 pub(crate) struct Pool(Vec<Hit>);
 
 fn search(vault: &mut Vault, project: i64, query: Option<&str>) -> Result<Vec<Hit>> {
-    let mut hits: Vec<Hit> = serde_json::from_value(vault.execute(json!({
+    let mut hits: Vec<Hit> = serde_json::from_value(vault.execute_as("local-ai",json!({
         "op":"search", "project":project, "query":query, "shareable_only":true, "limit":POOL_SIZE
     }))?)?;
     hits.retain(|hit| {

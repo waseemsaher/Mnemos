@@ -1,5 +1,5 @@
 use crate::{Vault, data::label};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use regex::Regex;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -113,6 +113,8 @@ pub(crate) struct Selection<'a> {
     pub conversation: Option<i64>,
     pub query: Option<&'a str>,
     pub shareable_only: bool,
+    pub client: Option<&'a str>,
+    pub kind: Option<&'a str>,
     pub source: Option<&'a str>,
     pub since: Option<i64>,
     pub limit: u32,
@@ -125,14 +127,35 @@ pub(crate) struct Selection<'a> {
 // of the requested page size and the number of other, unauthorized records.
 const RANK_WINDOW: u32 = 2048;
 
+// Both keyword and recent retrieval must apply the same restrictions to the
+// source and any claims derived from it, before choosing a page. The only
+// substitutions here are internal SQL parameter numbers.
+fn restrictions(client: &str, kind: &str) -> String {
+    format!(" AND ({kind} IS NULL OR x.kind={kind}
+              OR ({kind}='memory' AND x.id IS NOT NULL)
+              OR ({kind}='attachment' AND EXISTS(SELECT 1 FROM files f WHERE f.conversation=c.id))
+              OR ({kind}='conversation' AND x.id IS NULL AND NOT EXISTS(SELECT 1 FROM files f WHERE f.conversation=c.id)))
+        AND ({client} IS NULL OR (
+          NOT EXISTS(SELECT 1 FROM exclusions e WHERE e.client={client} AND e.conversation IN(c.id,x.source_conversation))
+          AND NOT EXISTS(SELECT 1 FROM category_exclusions b WHERE b.project=c.project AND b.client={client} AND (
+              b.kind=x.kind
+              OR (b.kind='memory' AND x.id IS NOT NULL)
+              OR (b.kind='attachment' AND EXISTS(SELECT 1 FROM files f WHERE f.conversation IN(c.id,x.source_conversation)))
+              OR (b.kind='conversation' AND (x.id IS NULL OR x.source_conversation IS NOT NULL)
+                  AND NOT EXISTS(SELECT 1 FROM files f WHERE f.conversation IN(c.id,x.source_conversation)))
+          ))))")
+}
+
 fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i64>> {
     let mut select=String::from(
         "SELECT i.rowid AS id, bm25(share_idx,1,2) AS score FROM share_idx i
          CROSS JOIN messages m ON m.id=i.rowid CROSS JOIN conversations c ON c.id=m.conversation
+         LEFT JOIN memories x ON x.id=c.id
          WHERE share_idx MATCH ?1 AND c.sensitive=0
-         AND (?10=0 OR NOT EXISTS(SELECT 1 FROM memories x WHERE x.id=c.id
-              AND (x.status IN ('outdated','inferred','suggested') OR x.expires<=unixepoch()))) AND (?2 IS NULL OR c.project=?2)
+         AND (?10=0 OR x.id IS NULL OR (x.status NOT IN ('outdated','inferred','suggested') AND (x.expires IS NULL OR x.expires>unixepoch())))
+         AND (?2 IS NULL OR c.project=?2)
          AND (?3 IS NULL OR c.id=?3) AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)");
+    select.push_str(&restrictions("?11", "?12"));
     if !s.shareable_only {
         select.push_str(
             " UNION ALL SELECT i.rowid AS id,bm25(local_idx,1,2) AS score FROM local_idx i
@@ -160,7 +183,9 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
             offset - skip,
             take,
             skip,
-            s.shareable_only
+            s.shareable_only,
+            s.client,
+            s.kind
         ])?;
         let before = result.len();
         while let Some(r) = rows.next()? {
@@ -180,19 +205,23 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
 fn recent(db: &Connection, s: &Selection<'_>) -> Result<Vec<i64>> {
     // Walk the project index first. Sorting all messages by conversation update
     // time just to prepare a short excerpt is expensive for long transcripts.
-    let mut threads=db.prepare_cached(
+    let filter = restrictions("?6", "?7");
+    let mut threads=db.prepare_cached(&format!(
         "SELECT c.id FROM conversations c LEFT JOIN memories x ON c.id=x.id
         WHERE c.project=?1 AND (?2 IS NULL OR c.id=?2)
         AND (?3=0 OR (c.sensitive=0 AND (x.id IS NULL OR (x.status NOT IN ('outdated','inferred','suggested') AND (x.expires IS NULL OR x.expires>unixepoch())))))
         AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)
+        {filter}
         ORDER BY coalesce(x.pinned,0) DESC,
-          CASE WHEN x.status IN ('decided','confirmed') THEN 1 ELSE 0 END DESC, c.updated DESC,c.id DESC")?;
+          CASE WHEN x.status IN ('decided','confirmed') THEN 1 ELSE 0 END DESC, c.updated DESC,c.id DESC"))?;
     let mut rows = threads.query(params![
         s.project,
         s.conversation,
         s.shareable_only,
         s.source,
-        s.since
+        s.since,
+        s.client,
+        s.kind
     ])?;
     let mut messages = db.prepare_cached(
         "SELECT id FROM messages WHERE conversation=? ORDER BY id DESC LIMIT ? OFFSET ?",
@@ -279,6 +308,26 @@ impl Vault {
         conversation: Option<i64>,
         exclude: &[i64],
     ) -> Result<Value> {
+        self.prepare_context(
+            Selection {
+                project: Some(project),
+                conversation,
+                query,
+                ..Default::default()
+            },
+            budget,
+            level,
+            exclude,
+        )
+    }
+    pub(crate) fn prepare_context(
+        &self,
+        selection: Selection<'_>,
+        budget: u32,
+        level: u8,
+        exclude: &[i64],
+    ) -> Result<Value> {
+        let project = selection.project.context("Choose a project")?;
         ensure!(
             (1..=5000).contains(&budget) && level <= 4,
             "Invalid context level or token budget"
@@ -295,15 +344,10 @@ impl Vault {
             &name
         };
         let hits = self.retrieve(Selection {
-            project: Some(project),
-            conversation,
-            query,
             shareable_only: true,
             limit: 40,
-            offset: 0,
-            source: None,
-            since: None,
             excerpt: [60, 160, 360, 800, 3000][level as usize],
+            ..selection
         })?;
         let mut sources = Vec::new();
         let mut seen = HashSet::new();

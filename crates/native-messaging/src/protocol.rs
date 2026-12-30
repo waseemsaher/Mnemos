@@ -88,7 +88,7 @@ impl Session {
 
     fn handle(&mut self, request: Request) -> Reply {
         match request {
-            Request::Hello {} => Ok(json!({"protocol":1})),
+            Request::Hello {} => Ok(json!({"protocol":2})),
             Request::Unlock { passphrase, mode } => {
                 self.0 = None;
                 if passphrase.is_empty() || passphrase.len() > 1024 {
@@ -105,7 +105,7 @@ impl Session {
 
     fn start(&mut self, mut vault: Vault, mode: Mode) -> Reply {
         let rows = vault
-            .execute(json!({"op":"projects"}))
+            .execute_as("browser", json!({"op":"projects"}))
             .map_err(|_| "failed")?;
         let mut projects = HashSet::new();
         let mut choices = Vec::new();
@@ -146,10 +146,13 @@ impl Unlocked {
                 }
                 let rows = self
                     .vault
-                    .execute(json!({
-                        "op":"search", "project":project, "query":query,
-                        "limit":10, "shareable_only":true
-                    }))
+                    .execute_as(
+                        "browser",
+                        json!({
+                            "op":"search", "project":project, "query":query,
+                            "limit":10, "shareable_only":true
+                        }),
+                    )
                     .map_err(|_| "failed")?;
                 let mut hits = Vec::new();
                 for row in rows.as_array().ok_or("failed")? {
@@ -184,12 +187,15 @@ impl Unlocked {
                 };
                 let result = self
                     .vault
-                    .execute(json!({
-                        "op":"import", "project":project, "title":title.trim(), "data":data,
-                        "format":"txt", "source":label, "sensitive":sensitive
-                    }))
+                    .execute_as(
+                        "browser",
+                        json!({
+                            "op":"import", "project":project, "title":title.trim(), "data":data,
+                            "format":"txt", "source":label, "sensitive":sensitive
+                        }),
+                    )
                     .map_err(|_| "failed")?;
-                Ok(json!({"imported":result["imported"],"duplicates":result["duplicates"]}))
+                Ok(result)
             }
             Request::Context {
                 budget,
@@ -219,7 +225,10 @@ impl Unlocked {
                     req["conversation"] = json!(id);
                 }
                 // Core checks current sensitivity even for a previously found conversation.
-                let context = self.vault.execute(req).map_err(|_| "failed")?;
+                let context = self
+                    .vault
+                    .execute_as("browser", req)
+                    .map_err(|_| "failed")?;
                 Ok(json!({
                     "text":context["text"], "estimated_tokens":context["estimated_tokens"],
                     "sources":context["sources"]

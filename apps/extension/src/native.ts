@@ -31,7 +31,7 @@ interface Results {
   hello: { protocol: number }
   unlock: { id: number; name: string }[]
   search: Hit[]
-  import: { imported: number; duplicates: number }
+  import: { accepted: boolean }
   context: {
     text: string
     estimated_tokens: number
