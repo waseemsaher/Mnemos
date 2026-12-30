@@ -1,0 +1,21 @@
+[
+  {
+    "name": "Madar offline review",
+    "chat_messages": [
+      {
+        "sender": "human",
+        "text": "هل البحث محلي؟",
+        "created_at": "2024-01-01T02:00:00.765432+02:00"
+      },
+      {
+        "sender": "assistant",
+        "text": "Legacy fallback",
+        "content": [
+          { "type": "tool_use", "text": "Hidden tool invocation" },
+          { "type": "text", "text": "Yes, search runs locally." }
+        ],
+        "created_at": "2024-01-01T00:00:12Z"
+      }
+    ]
+  }
+]
