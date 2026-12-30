@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="328" viewBox="0 0 1280 328" role="img" aria-labelledby="title desc">
+  <title id="title">Mnemos — One Memory. Every AI.</title>
+  <desc id="desc">Indigo folded M with a mint diamond and a constellation of linked notes on a dark grid.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".35">
+      <stop stop-color="#10121d"/><stop offset="1" stop-color="#242454"/>
+    </linearGradient>
+    <linearGradient id="surface" x2=".8" y2="1">
+      <stop stop-color="#8b89ff"/><stop offset="1" stop-color="#4635c4"/>
+    </linearGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.1" fill="#dadbff" opacity=".18"/>
+    </pattern>
+    <g id="note" fill="#24254a" stroke="#7777cf" stroke-width="1.5">
+      <rect width="156" height="104" rx="16"/>
+      <circle cx="26" cy="26" r="6" fill="#a6a5ff" stroke="none"/>
+      <path stroke="#aaaafa" stroke-linecap="round" stroke-width="4" d="M47 26H99"/>
+      <path stroke-width="4" stroke-linecap="round" d="M20 53H136M20 68H112M20 83H85"/>
+    </g>
+  </defs>
+  <rect width="1280" height="328" fill="url(#sky)" rx="26"/>
+  <path fill="url(#dots)" d="M610 0H1260V328H610Z"/>
+  <g transform="translate(76 104) scale(1.875)" fill="none">
+    <rect width="64" height="64" rx="16" fill="url(#surface)"/>
+    <path d="M47 46V18L32 32" stroke="#c1c7ff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M17 46V18L32 32" stroke="white" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M32 40L38 46L32 52L26 46Z" fill="#8BF3DE"/>
+  </g>
+  <g font-family="Inter, DejaVu Sans, sans-serif">
+    <text x="237" y="170" font-size="82" font-weight="700" letter-spacing="-4" fill="#fafaff">Mnemos</text>
+    <text x="242" y="220" font-size="29" font-weight="500" fill="#bcbbf5">One Memory. Every AI.</text>
+  </g>
+  <g fill="none" stroke-width="2" stroke="#8586e4">
+    <path d="M760 86H900Q932 86 932 118V132Q932 164 964 164H1200"/>
+    <path d="M760 242H900Q932 242 932 210V196Q932 164 964 164"/>
+  </g>
+  <use href="#note" x="713" y="34"/>
+  <use href="#note" x="713" y="190"/>
+  <use href="#note" x="1050" y="112"/>
+  <g transform="translate(966 164) rotate(45)">
+    <rect x="-22" y="-22" width="44" height="44" rx="9" fill="#202241" stroke="#83dcca" stroke-width="2"/>
+    <rect x="-10" y="-10" width="20" height="20" rx="3" fill="#8bf3de"/>
+  </g>
+</svg>

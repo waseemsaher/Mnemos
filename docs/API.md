@@ -24,3 +24,9 @@ Vault::execute takes a JSON object with an `op` discriminant. It returns JSON or
 - verify → {ok:true}
 
 Limit defaults to 50, max 100. Results may be shorter for large records. Errors must be surfaced safely without echoing secrets. Rust `Vault::restore(from:&Path,to:&Path,passphrase:&str)->anyhow::Result<Vault>` verifies an encrypted backup and creates a new vault only. `Vault::open` never creates files. Auto-lock by dropping Vault. No network transport.
+
+### Filtering and paging
+
+`conversation` with `conversation` ID returns a single conversations item. A `file_id` field identifies file indexes. `message_position` with `conversation` and `message` returns a zero-based `offset`. Search and conversations accept `source` (exact, ASCII case-insensitive) and `since` (conversation update time). Use `shareable_only: true` in search to omit sensitive conversations before selecting results. Only owner clients should allow unrestricted search. Context accepts `exclude`, a list of message IDs to skip. A project alias alone retrieves recent records from the named project.
+
+Query syntax is plain text, limited to 512 UTF-8 bytes and the first 24 terms. FTS terms match prefixes. Rank within descending-ID windows of 2,048 authorized hits. Keeping window boundaries independent of page size makes older matches reachable with a stable collection. Concurrent edits may change offsets between requests.
