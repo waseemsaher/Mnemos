@@ -10,7 +10,7 @@ use rusqlite::{Connection, OpenFlags, limits::Limit};
 use tempfile::NamedTempFile;
 use zeroize::Zeroizing;
 
-pub(crate) const VERSION: i64 = 1;
+pub(crate) const VERSION: i64 = 2;
 pub(crate) const APPLICATION: i64 = 0x4d4e454d;
 
 pub fn default_path() -> Result<PathBuf> {
@@ -77,21 +77,37 @@ fn setup(db: &Connection) -> Result<()> {
 }
 
 fn migrate(db: &mut Connection, new: bool) -> Result<()> {
-    let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    let (app, version): (i64, i64) = db.query_row(
+        "SELECT application_id,user_version FROM pragma_application_id,pragma_user_version",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     if new {
-        ensure!(version == 0, "Unexpected existing database");
-        let tx = db.transaction()?;
-        tx.execute_batch(include_str!("schema.sql"))?;
-        tx.pragma_update(None, "application_id", APPLICATION)?;
-        tx.pragma_update(None, "user_version", VERSION)?;
-        tx.commit()?;
+        ensure!(version == 0 && app == 0, "Unexpected existing database");
     } else {
-        let app: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
         ensure!(
-            app == APPLICATION && version == VERSION,
+            app == APPLICATION && (1..=VERSION).contains(&version),
             "Unsupported vault or schema version"
         );
         db.query_row("SELECT id FROM metadata WHERE id=1", [], |_| Ok(()))?;
+        ensure!(
+            !db.prepare("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger','view')")?
+                .exists([])?,
+            "Unrecognized vault schema"
+        );
+    }
+    if version < VERSION {
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let current: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if current == 0 && new {
+            tx.execute_batch(include_str!("schema.sql"))?;
+            tx.pragma_update(None, "application_id", APPLICATION)?;
+        }
+        if current < 2 {
+            tx.execute_batch(include_str!("migrations/002_memories.sql"))?;
+        }
+        tx.pragma_update(None, "user_version", VERSION)?;
+        tx.commit()?;
     }
     Ok(())
 }
@@ -148,6 +164,15 @@ impl Vault {
                 anyhow::anyhow!("Could not unlock vault. Check passphrase and file integrity")
             })?;
         setup(&db)?;
+        if !new {
+            let pages: u32 = db.query_row("PRAGMA page_count", [], |r| r.get(0))?;
+            // Verify size before an older snapshot is upgraded and legitimately grows.
+            ensure!(
+                u64::from(pages) * 4096
+                    == regular(db.path().map(Path::new).context("Missing database path")?)?,
+                "Inconsistent database size"
+            );
+        }
         migrate(&mut db, new)?;
         Ok(Self {
             db,

@@ -30,3 +30,22 @@ Limit defaults to 50, max 100. Results may be shorter for large records. Errors 
 `conversation` with `conversation` ID returns a single conversations item. A `file_id` field identifies file indexes. `message_position` with `conversation` and `message` returns a zero-based `offset`. Search and conversations accept `source` (exact, ASCII case-insensitive) and `since` (conversation update time). Use `shareable_only: true` in search to omit sensitive conversations before selecting results. Only owner clients should allow unrestricted search. Context accepts `exclude`, a list of message IDs to skip. A project alias alone retrieves recent records from the named project.
 
 Query syntax is plain text, limited to 512 UTF-8 bytes and the first 24 terms. FTS terms match prefixes. Rank within descending-ID windows of 2,048 authorized hits. Keeping window boundaries independent of page size makes older matches reachable with a stable collection. Concurrent edits may change offsets between requests.
+
+### Explicit memory records (vault schema 2)
+
+Use `remember` with a numerical project and optional same-project `source_conversation`. Use `revise` with a numerical memory `id` and current `version` to replace its fields. Both return the ID and new version. A stale write is rejected. These fields are flat on the request.
+
+| Field | Meaning |
+| --- | --- |
+| kind | identity, project, episode, working, file, decision, preference or relationship |
+| status | stated, decided, suggested, confirmed, inferred, outdated or question |
+| content | Required plain text up to 32 KiB |
+| pinned | Prioritize in recent context |
+| sensitive | Exclude from shareable retrieval. Detected secrets and private sources also force exclusion |
+| confidence | Owner-supplied integer from 0 to 100 |
+| expires | Optional UTC Unix second. Expired notes remain visible to the owner |
+| tags | Optional array of up to 24 strings of at most 64 UTF-8 bytes each |
+
+`memories` accepts an optional project and normal paging. `memory` with `id` returns a single record. `memory_history` with `id` returns up to 20 previous records, newest first. Memory IDs are the conversation IDs of the single-message rows that back them. `forget` with the conversation ID deletes the note and its previous versions. Restricting a source restricts its derived memories. Forgetting a source also removes those memories. Moving a linked source across projects is blocked. Removing a restriction does not automatically publish linked notes. Suggested, inferred and outdated notes never qualify for shareable retrieval. Generic JSON conservatively marks exported notes private.
+
+`search` accepts a missing query only if a project is supplied. It returns recent records, preferring pinned notes and confirmed claims. For developer integrations, always enforce a project boundary and explicit authorization independently.

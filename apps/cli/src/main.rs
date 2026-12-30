@@ -46,6 +46,48 @@ struct Scope {
     page: Page,
 }
 
+#[derive(Args)]
+struct Claim {
+    /// UTF-8 note file, maximum 32 KiB
+    path: PathBuf,
+    #[arg(long,value_parser=["identity","project","episode","working","file","decision","preference","relationship"])]
+    kind: String,
+    #[arg(long,default_value="stated",value_parser=["stated","decided","suggested","confirmed","inferred","outdated","question"])]
+    status: String,
+    #[arg(long)]
+    pinned: bool,
+    /// Allow non-sensitive, current notes in shareable retrieval
+    #[arg(long)]
+    shareable: bool,
+    #[arg(long, default_value_t = 100)]
+    confidence: u8,
+    /// UTC Unix seconds, omitted to remove expiration when editing
+    #[arg(long)]
+    expires: Option<i64>,
+    #[arg(long = "tag")]
+    tags: Vec<String>,
+}
+
+impl Claim {
+    fn request(self, mut req: Value) -> Result<Value> {
+        ensure!(
+            self.path.symlink_metadata()?.is_file(),
+            "Select a regular note file"
+        );
+        let mut text = String::new();
+        std::fs::File::open(self.path)?
+            .take(32769)
+            .read_to_string(&mut text)?;
+        ensure!(text.len() <= 32768, "Note exceeds 32 KiB");
+        let fields = json!({"kind":self.kind,"status":self.status,"pinned":self.pinned,"content":text,
+            "sensitive":!self.shareable,"confidence":self.confidence,"expires":self.expires,"tags":self.tags});
+        req.as_object_mut()
+            .context("Missing request")?
+            .extend(fields.as_object().context("Missing fields")?.clone());
+        Ok(req)
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Create an encrypted vault at a new path
@@ -154,6 +196,36 @@ enum Command {
     },
     /// Verify database, reference, search index and attachment integrity
     Verify,
+    /// Create an explicit note, private by default
+    Remember {
+        #[arg(long)]
+        project: i64,
+        #[arg(long)]
+        source_conversation: Option<i64>,
+        #[command(flatten)]
+        claim: Claim,
+    },
+    /// Replace a note and its metadata at the given version. Defaults to private
+    Revise {
+        id: i64,
+        #[arg(long)]
+        version: i64,
+        #[command(flatten)]
+        claim: Claim,
+    },
+    /// List current memories including private and expired records
+    Memories {
+        #[arg(long)]
+        project: Option<i64>,
+        #[command(flatten)]
+        page: Page,
+    },
+    /// Inspect one note, or show its last twenty previous versions
+    Memory {
+        id: i64,
+        #[arg(long)]
+        history: bool,
+    },
     /// Write a plaintext incremental ZIP referencing one full portable base
     Incremental {
         path: PathBuf,
@@ -194,7 +266,7 @@ enum Command {
         #[arg(long, required = true)]
         plaintext: bool,
     },
-    /// Write a readable unencrypted migration ZIP. Full and lightweight include sensitive transcripts
+    /// Write a readable unencrypted migration ZIP. Full and lightweight include sensitive transcripts and memory revisions
     Portable {
         path: PathBuf,
         #[arg(long)]
@@ -342,6 +414,20 @@ fn run(cli: Cli) -> Result<Value> {
         JoinPortable {
             path, directory, ..
         } => json!({"op":"join_portable","path":path,"directory":directory}),
+        Remember {
+            project,
+            source_conversation,
+            claim,
+        } => claim.request(
+            json!({"op":"remember","project":project,"source_conversation":source_conversation}),
+        )?,
+        Revise { id, version, claim } => {
+            claim.request(json!({"op":"revise","id":id,"version":version}))?
+        }
+        Memories { project, page } => {
+            json!({"op":"memories","project":project,"limit":page.limit,"offset":page.offset})
+        }
+        Memory { id, history } => json!({"op":if history{"memory_history"}else{"memory"},"id":id}),
         Verify => json!({"op":"verify"}),
     };
     v.execute(req)

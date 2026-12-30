@@ -129,7 +129,9 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
     let mut select=String::from(
         "SELECT i.rowid AS id, bm25(share_idx,1,2) AS score FROM share_idx i
          CROSS JOIN messages m ON m.id=i.rowid CROSS JOIN conversations c ON c.id=m.conversation
-         WHERE share_idx MATCH ?1 AND c.sensitive=0 AND (?2 IS NULL OR c.project=?2)
+         WHERE share_idx MATCH ?1 AND c.sensitive=0
+         AND (?10=0 OR NOT EXISTS(SELECT 1 FROM memories x WHERE x.id=c.id
+              AND (x.status IN ('outdated','inferred','suggested') OR x.expires<=unixepoch()))) AND (?2 IS NULL OR c.project=?2)
          AND (?3 IS NULL OR c.id=?3) AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)");
     if !s.shareable_only {
         select.push_str(
@@ -157,7 +159,8 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
             RANK_WINDOW,
             offset - skip,
             take,
-            skip
+            skip,
+            s.shareable_only
         ])?;
         let before = result.len();
         while let Some(r) = rows.next()? {
@@ -178,9 +181,12 @@ fn recent(db: &Connection, s: &Selection<'_>) -> Result<Vec<i64>> {
     // Walk the project index first. Sorting all messages by conversation update
     // time just to prepare a short excerpt is expensive for long transcripts.
     let mut threads=db.prepare_cached(
-        "SELECT id FROM conversations WHERE project=?1 AND (?2 IS NULL OR id=?2)
-        AND (?3=0 OR sensitive=0) AND (?4 IS NULL OR source=?4 COLLATE NOCASE) AND (?5 IS NULL OR updated>=?5)
-        ORDER BY updated DESC,id DESC")?;
+        "SELECT c.id FROM conversations c LEFT JOIN memories x ON c.id=x.id
+        WHERE c.project=?1 AND (?2 IS NULL OR c.id=?2)
+        AND (?3=0 OR (c.sensitive=0 AND (x.id IS NULL OR (x.status NOT IN ('outdated','inferred','suggested') AND (x.expires IS NULL OR x.expires>unixepoch())))))
+        AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)
+        ORDER BY coalesce(x.pinned,0) DESC,
+          CASE WHEN x.status IN ('decided','confirmed') THEN 1 ELSE 0 END DESC, c.updated DESC,c.id DESC")?;
     let mut rows = threads.query(params![
         s.project,
         s.conversation,
@@ -244,8 +250,8 @@ impl Vault {
             ranked(&self.db, &s, &expression)?
         };
         let mut details = self.db.prepare_cached(
-            "SELECT m.id,c.id,c.project,c.title,c.source,m.role,m.timestamp,c.sensitive,m.content
-             FROM messages m JOIN conversations c ON m.conversation=c.id WHERE m.id=?",
+            "SELECT m.id,c.id,c.project,c.title,c.source,m.role,m.timestamp,c.sensitive,m.content,x.kind,x.status
+             FROM messages m JOIN conversations c ON m.conversation=c.id LEFT JOIN memories x ON x.id=c.id WHERE m.id=?",
         )?;
         let mut items = Vec::new();
         for id in ids {
@@ -258,7 +264,7 @@ impl Vault {
                 "id":id,"conversation":r.get::<_,i64>(1)?,"project":r.get::<_,i64>(2)?,
                 "title":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"role":r.get::<_,String>(5)?,
                 "excerpt":excerpt(content,&words,s.excerpt),"timestamp":r.get::<_,Option<i64>>(6)?,
-                "sensitive":r.get::<_,bool>(7)?
+                "sensitive":r.get::<_,bool>(7)?,"kind":r.get::<_,Option<String>>(9)?,"status":r.get::<_,Option<String>>(10)?
             }));
         }
         Ok(items)
@@ -321,11 +327,11 @@ impl Vault {
                 }
                 prefix.push_str(&format!("{}\n", serde_json::to_string(&name)?));
             }
-            let marker = format!(
-                "[{}] {} ",
-                sources.len() + 1,
-                hit["role"].as_str().unwrap_or("unknown")
-            );
+            let role = match (hit["kind"].as_str(), hit["status"].as_str()) {
+                (Some(kind), Some(status)) => format!("{kind}/{status}"),
+                _ => hit["role"].as_str().unwrap_or("unknown").to_owned(),
+            };
+            let marker = format!("[{}] {} ", sources.len() + 1, role);
             let space = max.saturating_sub(text.len() + prefix.len() + marker.len() + 3);
             if space < 4 {
                 break;

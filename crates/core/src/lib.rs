@@ -2,6 +2,7 @@
 mod api;
 mod backup;
 mod data;
+mod memory;
 mod portable;
 mod retrieval;
 mod storage;

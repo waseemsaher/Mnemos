@@ -136,6 +136,17 @@ enum Request {
         path: PathBuf,
         directory: PathBuf,
     },
+    Memories {
+        project: Option<i64>,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    },
+    Memory {
+        id: i64,
+    },
+    MemoryHistory {
+        id: i64,
+    },
     Verify,
 }
 
@@ -146,7 +157,7 @@ fn page(limit: Option<u32>) -> Result<u32> {
 }
 
 impl Vault {
-    fn list(
+    pub(crate) fn list(
         &self,
         sql: &str,
         p: impl Params,
@@ -169,6 +180,9 @@ impl Vault {
     /// Local, trusted requests only. Webviews and extensions must use their own allowlists.
     pub fn execute(&mut self, request: Value) -> Result<Value> {
         use Request::*;
+        if matches!(request["op"].as_str(), Some("remember" | "revise")) {
+            return self.write_memory(request);
+        }
         let req: Request =
             serde_json::from_value(request).map_err(|_| anyhow::anyhow!("Invalid request"))?;
         match req {
@@ -231,6 +245,9 @@ impl Vault {
             ImportIncremental{path,base}=>self.import_incremental(&path,&base),
             SplitPortable{path,directory,part_mib}=>self.split_portable(&path,&directory,part_mib),
             JoinPortable{path,directory}=>Ok(json!({"bytes":self.join_portable(&directory,&path)?})),
+            Memories{project,limit,offset}=>self.memories(project,page(limit)?,offset.unwrap_or_default()),
+            Memory{id}=>crate::memory::get(&self.db,id),
+            MemoryHistory{id}=>self.memory_history(id),
             Verify=>{self.verify()?;Ok(json!({"ok":true}))}
         }
     }
@@ -238,11 +255,11 @@ impl Vault {
 
 const THREAD: &str = "SELECT id,project,title,source,updated,sensitive,
     (SELECT count(*) FROM messages WHERE conversation=c.id),
-    (SELECT id FROM files WHERE conversation=c.id) FROM conversations c";
+    (SELECT id FROM files WHERE conversation=c.id),EXISTS(SELECT 1 FROM memories WHERE id=c.id) FROM conversations c";
 fn thread(r: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
         json!({"id":r.get::<_,i64>(0)?,"project":r.get::<_,i64>(1)?,"title":r.get::<_,String>(2)?,
         "source":r.get::<_,String>(3)?,"updated":r.get::<_,i64>(4)?,"sensitive":r.get::<_,bool>(5)?,
-        "messages":r.get::<_,i64>(6)?,"file_id":r.get::<_,Option<i64>>(7)?}),
+        "messages":r.get::<_,i64>(6)?,"file_id":r.get::<_,Option<i64>>(7)?,"memory":r.get::<_,bool>(8)?}),
     )
 }

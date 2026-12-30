@@ -91,8 +91,6 @@ impl Vault {
         );
         let mut staged = Self::open(tmp.path(), passphrase)?;
         staged.verify()?;
-        let pages: u32 = staged.db.query_row("PRAGMA page_count", [], |r| r.get(0))?;
-        ensure!(u64::from(pages) * 4096 == len, "Inconsistent backup size");
         drop(staged);
         persist(tmp, to)?;
         Self::open(to, passphrase)
@@ -125,7 +123,7 @@ impl Vault {
         {
             let mut out = io::BufWriter::new(&mut tmp);
             out.write_all(b"[")?;
-            let mut q=tx.prepare("SELECT id,title,source,sensitive FROM conversations WHERE (?1 IS NULL OR project=?1)
+            let mut q=tx.prepare("SELECT id,title,source,(sensitive OR EXISTS(SELECT 1 FROM memories WHERE id=conversations.id)) FROM conversations WHERE (?1 IS NULL OR project=?1)
                 AND NOT EXISTS(SELECT 1 FROM files WHERE conversation=conversations.id) ORDER BY id")?;
             let mut rows = q.query([project])?;
             let mut messages = tx.prepare(

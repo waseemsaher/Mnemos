@@ -36,7 +36,13 @@ fn digest(c: &Conversation, file: bool) -> Result<Vec<u8>> {
     Ok(h.finalize().to_vec())
 }
 
-fn index(db: &Connection, id: i64, body: &str, title: &str, sensitive: bool) -> Result<()> {
+pub(crate) fn index(
+    db: &Connection,
+    id: i64,
+    body: &str,
+    title: &str,
+    sensitive: bool,
+) -> Result<()> {
     let sql = if sensitive {
         "INSERT INTO local_idx(rowid,body,title) VALUES(?,?,?)"
     } else {
@@ -47,7 +53,7 @@ fn index(db: &Connection, id: i64, body: &str, title: &str, sensitive: bool) -> 
     Ok(())
 }
 
-fn unindex(db: &Connection, id: i64) -> Result<()> {
+pub(crate) fn unindex(db: &Connection, id: i64) -> Result<()> {
     for sql in [
         "DELETE FROM share_idx WHERE rowid IN (SELECT id FROM messages WHERE conversation=?)",
         "DELETE FROM local_idx WHERE rowid IN (SELECT id FROM messages WHERE conversation=?)",
@@ -57,8 +63,13 @@ fn unindex(db: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
-fn sensitivity(db: &Connection, id: i64, sensitive: bool) -> Result<()> {
-    let title: String = db.query_row("SELECT title FROM conversations WHERE id=?", [id], |r| {
+pub(crate) fn sensitivity(db: &Connection, id: i64, sensitive: bool) -> Result<()> {
+    if sensitive {
+        for child in crate::memory::derived(db, id)? {
+            crate::memory::restrict(db, child)?;
+        }
+    }
+    let title: String = db.query_row("SELECT title || ' ' || coalesce((SELECT tags FROM memories WHERE id=?1),'') FROM conversations WHERE id=?1", [id], |r| {
         r.get(0)
     })?;
     let title = normalize(&title);
@@ -231,6 +242,11 @@ pub(crate) fn save_file(
 }
 
 fn remove(db: &Connection, id: i64) -> Result<()> {
+    // Sources cannot be claims themselves. Remove linked claims and old versions too.
+    for child in crate::memory::derived(db, id)? {
+        unindex(db, child)?;
+        db.execute("DELETE FROM conversations WHERE id=?", [child])?;
+    }
     unindex(db, id)?;
     ensure!(
         db.execute("DELETE FROM conversations WHERE id=?", [id])? == 1,
@@ -336,10 +352,21 @@ impl Vault {
         let old: i64 = tx.query_row("SELECT project FROM conversations WHERE id=?", [id], |r| {
             r.get(0)
         })?;
+        if sensitive.is_some() || project.is_some() {
+            ensure!(
+                !tx.prepare("SELECT 1 FROM memories WHERE id=?")?
+                    .exists([id])?,
+                "Use revise for a versioned memory"
+            );
+        }
         if let Some(sensitive) = sensitive {
             sensitivity(&tx, id, sensitive)?;
         } else if let Some(project) = project {
             project_exists(&tx, project)?;
+            ensure!(
+                crate::memory::derived(&tx, id)?.is_empty(),
+                "Moving would separate a linked memory from its source"
+            );
             tx.execute(
                 "UPDATE conversations SET project=?,updated=unixepoch() WHERE id=?",
                 [project, id],
