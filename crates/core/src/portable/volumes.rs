@@ -127,7 +127,7 @@ impl Vault {
             builder.mode(0o700);
         }
         // create() refuses every collision, including an existing empty directory.
-        builder.create(directory)?;
+        builder.recursive(false).create(directory)?;
         let root = directory.canonicalize()?;
         let mut whole = Sha256::new();
         let mut parts = Vec::new();
