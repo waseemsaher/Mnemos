@@ -484,7 +484,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "mnemos-cli"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-core"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "anyhow",
  "csv",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-importers"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "anyhow",
  "csv",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-mcp"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-native-messaging"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "mnemos-core",
  "serde",
@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-providers"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "anyhow",
  "clap",
