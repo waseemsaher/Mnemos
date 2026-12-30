@@ -1,0 +1,133 @@
+import type { Page } from "@playwright/test"
+import { test, expect, createVault, createProject, importText, phrase } from "./fixture"
+
+async function setup(app: Page) {
+  await createVault(app)
+  await createProject(app, "Navigation")
+  await importText(app, "Map tiles", "Keep route data offline.")
+}
+function click(app: Page, name: string) {
+  return app.getByRole("button", { name, exact: true }).click()
+}
+
+test("grant duration, scoped exclusions and persisted local-only profile", async ({ app }) => {
+  await app.clock.install()
+  await setup(app)
+  await click(app, "Privacy")
+  const mode = app.getByLabel("Privacy profile")
+  const integration = app.getByRole("combobox", { name: "Integration", exact: true })
+  const permission = app.getByLabel("New permission")
+  const current = app.getByTestId("access")
+  await expect(mode).toHaveValue("standard")
+  await expect(current).toHaveText("Read and import")
+  await permission.selectOption("ask")
+  await click(app, "Save permission")
+  await expect(current).toHaveText("Ask first")
+  await click(app, "Exclude from retrieval")
+  await expect(app.getByText("Retrieval exclusions · 1")).toBeVisible()
+  await app.getByLabel("Exclude by").selectOption("item")
+  await app.getByRole("combobox", { name: "Record", exact: true }).selectOption({ index: 1 })
+  await click(app, "Exclude from retrieval")
+  await expect(app.getByText("Retrieval exclusions · 2")).toBeVisible()
+  await click(app, "Remove exclusion")
+  await expect(app.getByText("Retrieval exclusions · 1")).toBeVisible()
+  await integration.selectOption("local-ai")
+  await expect(current).toHaveText("Read only")
+  await expect(permission.locator('[value="write"]')).toHaveCount(0)
+  await expect(app.getByText("Retrieval exclusions · 0")).toBeVisible()
+  await integration.selectOption("mcp")
+  const suffix = app.getByLabel("MCP client name")
+  await suffix.fill("invalid+client")
+  await expect(suffix).toHaveAttribute("aria-invalid", "true")
+  await expect(permission).toHaveCount(0)
+  await suffix.fill("workbench")
+  await expect(current).toHaveText("Deny")
+  await permission.selectOption("write")
+  await expect(app.getByLabel("Keep this permission")).toHaveCount(0)
+  await app.getByLabel("Duration in minutes").fill("1")
+  await click(app, "Save permission")
+  await expect(current).toHaveText("Read and propose")
+  await app.clock.fastForward(65_000)
+  await expect(current).toHaveText("Deny")
+  await expect(app.getByText("Expired", { exact: true })).toBeVisible()
+  await mode.selectOption("local_only")
+  await click(app, "Apply profile")
+  await expect(app.getByLabel("Desktop clipboard")).toBeDisabled()
+  await expect(app.getByText("Local only blocks all MCP requests", { exact: false })).toBeVisible()
+  await click(app, "Lock")
+  await app.getByLabel("Passphrase", { exact: true }).fill(phrase)
+  await click(app, "Unlock vault")
+  await click(app, "Privacy")
+  await expect(mode).toHaveValue("local_only")
+  await expect(current).toHaveText("Ask first")
+  await expect(app.getByText("Retrieval exclusions · 1")).toBeVisible()
+  await click(app, "Context builder")
+  await click(app, "Prepare preview")
+  await expect(app.getByText("The Local only profile blocks clipboard sharing.")).toBeVisible()
+  await expect(app.getByRole("button", { name: "Allow manual sharing" })).toHaveCount(0)
+})
+
+// Test capture stays in this page. Do not read or change an OS clipboard.
+async function preview(app: Page) {
+  await setup(app)
+  await app.evaluate(() => {
+    const copies: string[] = []
+    Object.assign(window, { copies })
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async write(items: ClipboardItem[]) {
+          const content = await items[0]!.getType("text/plain")
+          copies.push(await content.text())
+        },
+        async writeText(value: string) {
+          copies.push(value)
+        },
+      },
+    })
+  })
+  await click(app, "Context builder")
+  await click(app, "Prepare preview")
+  await click(app, "Allow manual sharing")
+  await app.getByLabel("Context text").fill("Previous draft, edited offline.")
+}
+async function mutate(app: Page, request: Record<string, unknown>) {
+  await app.evaluate(async (change) => {
+    const local = window as unknown as {
+      testSession: number
+      __TAURI_INTERNALS__: { invoke: (cmd: string, args: object) => Promise<unknown> }
+    }
+    await local.__TAURI_INTERNALS__.invoke("operate", { id: local.testSession, request: change })
+  }, request)
+}
+function copies(app: Page) {
+  return app.evaluate(() => (window as unknown as { copies: string[] }).copies)
+}
+
+test("clipboard copies only the reviewed text within budget, then rejects newly sensitive sources", async ({
+  app,
+}) => {
+  await preview(app)
+  const text = app.getByLabel("Context text")
+  await expect(app.getByLabel("Token budget")).toBeDisabled()
+  await text.fill("z".repeat(1600))
+  await expect(app.getByRole("button", { name: "Copy context" })).toBeDisabled()
+  await text.fill("My reviewed excerpt")
+  await click(app, "Copy context")
+  await expect(app.locator(".toast[role=status]")).toContainText("Copied to the system clipboard")
+  expect(await copies(app)).toEqual(["My reviewed excerpt"])
+  await mutate(app, { op: "sensitivity", conversation: 1, sensitive: true })
+  await click(app, "Copy context")
+  await expect(app.getByText(/preview could not be revalidated/)).toBeVisible()
+  await expect(text).toHaveCount(0)
+  expect(await copies(app)).toEqual(["My reviewed excerpt"])
+})
+
+test("profile changes invalidate the open draft without exposing its contents", async ({ app }) => {
+  await preview(app)
+  await mutate(app, { op: "privacy", mode: "local_only" })
+  await click(app, "Copy context")
+  await expect(app.getByText(/preview could not be revalidated/)).toBeVisible()
+  expect(await copies(app)).toEqual([])
+  await click(app, "Prepare preview")
+  await expect(app.getByText("The Local only profile blocks clipboard sharing.")).toBeVisible()
+})

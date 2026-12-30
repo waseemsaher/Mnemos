@@ -297,8 +297,8 @@ export function Packages({ project: initial }: { project?: number }) {
             {merge && (
               <p className="hint">
                 {t(
-                  "Matching project names are combined. Back up first or import into a new vault to keep accounts separate.",
-                  "تُدمج المشاريع المتطابقة في الاسم. أنشئ نسخة احتياطية أو استورد إلى خزنة جديدة لفصل الحسابات.",
+                  "Projects with matching names are combined. Merged records, including duplicate files and transcripts already in this vault, are marked sensitive. Back up first or use a new vault.",
+                  "تُدمج المشاريع المتطابقة في الاسم. تُصنّف السجلات المدمجة كحساسة، بما فيها الملفات والمحادثات المكررة الموجودة هنا. احتفظ بنسخة احتياطية أو استخدم خزنة جديدة.",
                 )}
               </p>
             )}

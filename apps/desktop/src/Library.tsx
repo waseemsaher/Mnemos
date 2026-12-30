@@ -524,6 +524,8 @@ export function FilesView({ project: initial }: { project?: number }) {
                       <bdi className="truncate">{file.name}</bdi>
                       <span className="meta">
                         <bdi>{bytes(file.size)}</bdi>
+                        <bdi>v{file.version}</bdi>
+                        {file.sensitive && <Sensitive />}
                       </span>
                     </span>
                     <ProjectLabel id={file.project} />

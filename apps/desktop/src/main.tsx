@@ -59,6 +59,9 @@ function App() {
     let active = true
     const listener = listen<number>("vault-locked", (event) => {
       if (active && event.payload === id) void close(id, true)
+    }).catch(() => {
+      // A webview that cannot receive native expiry events must not stay open.
+      if (active) void close(id, true)
     })
     let last = 0
     const touch = () => {
@@ -74,7 +77,7 @@ function App() {
     for (const event of events) window.addEventListener(event, touch, { passive: true })
     return () => {
       active = false
-      void listener.then((unlisten) => unlisten())
+      void listener.then((unlisten) => unlisten?.())
       for (const event of events) window.removeEventListener(event, touch)
     }
   }, [session, prefs.minutes, close])

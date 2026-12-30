@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react"
 import { Copy, Layers3, LockKeyhole, RefreshCw, X } from "lucide-react"
 import { sourceName, tokens } from "./format"
 import { explain, operate } from "./ipc"
-import type { Conversation, Prepared, Queries } from "./model"
+import type { Conversation, Prepared, Profile, Queries } from "./model"
 import { useWorkspace } from "./state"
 import { Empty, ProjectSelect, Title } from "./ui"
 
@@ -17,14 +17,18 @@ function Builder({
   project?: number
   conversation?: Conversation
 }) {
-  const { session, t, go, projects, notify, allowCopy, copyAllowed } = useWorkspace()
-  const [project, setProject] = useState(initial ?? projects[0]?.id)
+  const { session, t, go, projects, notify, allowCopy, copyAllowed, stats, refresh } =
+    useWorkspace()
+  const [selectedProject, setProject] = useState(initial)
+  const project = selectedProject ?? projects[0]?.id
   const [scope, setScope] = useState(!!conversation)
   const [level, setLevel] = useState(2)
   const [budget, setBudget] = useState(500)
   const [custom, setCustom] = useState(false)
   const [query, setQuery] = useState("")
-  const [preview, setPreview] = useState<Prepared | null>(null)
+  const [preview, setPreview] = useState<(Prepared & { request: Request; mode: Profile }) | null>(
+    null,
+  )
   const [draft, setDraft] = useState("")
   const [excluded, setExcluded] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
@@ -49,7 +53,7 @@ function Builder({
   ]
 
   async function generate(exclude: number[]) {
-    if (!project || busy) return
+    if (!project || busy || dirty || !stats) return
     const input: Request = {
       project,
       level,
@@ -61,7 +65,7 @@ function Builder({
     setBusy(true)
     try {
       const result = await operate(session.id, "context", input)
-      setPreview(result)
+      setPreview({ ...result, request: input, mode: stats.privacy })
       setDraft(result.text)
       setExcluded(exclude)
     } catch (reason) {
@@ -80,9 +84,41 @@ function Builder({
     void generate([])
   }
   async function copy() {
-    if (!copyAllowed || session.incognito || !draft.trim() || estimated > budget) return
+    if (
+      busy ||
+      !copyAllowed ||
+      session.incognito ||
+      !draft.trim() ||
+      estimated > budget ||
+      !preview
+    )
+      return
+    setBusy(true)
+    // The CLI or another local client can restrict a source while this draft is
+    // open. Regenerate it under the live vault policy before releasing any text.
+    const validation = (async () => {
+      const fresh = await operate(session.id, "context", preview.request)
+      const current = await operate(session.id, "stats", undefined)
+      if (
+        !text.current ||
+        current.privacy === "local_only" ||
+        current.privacy !== preview.mode ||
+        fresh.text !== preview.text ||
+        JSON.stringify(fresh.sources) !== JSON.stringify(preview.sources)
+      ) {
+        throw new Error("stale")
+      }
+      return new Blob([draft], { type: "text/plain" })
+    })()
     try {
-      await navigator.clipboard.writeText(draft)
+      // WebKit requires the clipboard call to start inside the button gesture.
+      // A deferred ClipboardItem receives bytes only if validation succeeds.
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": validation })])
+      } else {
+        await validation
+        await navigator.clipboard.writeText(draft)
+      }
       notify(
         t(
           "Copied to the system clipboard. Paste only after checking the destination.",
@@ -90,9 +126,28 @@ function Builder({
         ),
       )
     } catch {
-      text.current?.focus()
-      text.current?.select()
+      // Never offer the manual fallback for a failed authorization check.
+      if (!(await validation.catch(() => null))) {
+        if (!text.current) return
+        allowCopy(false)
+        reset()
+        refresh()
+        notify(
+          t(
+            "The preview could not be revalidated. Review the current sources and privacy profile before copying.",
+            "تعذّر التحقّق مجددًا من المعاينة. راجع المصادر الحالية ووضع الخصوصية قبل النسخ.",
+          ),
+          true,
+        )
+        return
+      }
+      window.requestAnimationFrame(() => {
+        text.current?.focus()
+        text.current?.select()
+      })
       notify(explain("clipboard", t), true)
+    } finally {
+      setBusy(false)
     }
   }
   if (!projects.length)
@@ -114,7 +169,7 @@ function Builder({
   return (
     <div className="builder">
       <form onSubmit={submit} className="panel context-options">
-        <fieldset disabled={busy} className="grid gap-4" onChange={reset}>
+        <fieldset disabled={busy || dirty} className="grid gap-4" onChange={reset}>
           <label className="field">
             {t("Project", "المشروع")}
             <ProjectSelect
@@ -186,7 +241,7 @@ function Builder({
               />
             </label>
           )}
-          <button className="btn primary" type="submit" disabled={!project}>
+          <button className="btn primary" type="submit" disabled={!project || !stats}>
             <Layers3 />
             {busy ? t("Preparing…", "جارٍ الإعداد…") : t("Prepare preview", "إعداد المعاينة")}
           </button>
@@ -239,7 +294,7 @@ function Builder({
                     )}
                   </p>
                   {dirty && (
-                    <button className="link" onClick={() => setDraft(preview.text)}>
+                    <button className="link" disabled={busy} onClick={() => setDraft(preview.text)}>
                       <RefreshCw />
                       {t("Discard edits", "تجاهل التعديلات")}
                     </button>
@@ -249,12 +304,19 @@ function Builder({
                       <LockKeyhole />
                       {t("Copy integration is off in incognito.", "النسخ معطل في الجلسة الخفية.")}
                     </p>
+                  ) : stats?.privacy === "local_only" ? (
+                    <p className="notice">
+                      {t(
+                        "The Local only profile blocks clipboard sharing.",
+                        "يمنع الوضع المحلي المشاركة عبر الحافظة.",
+                      )}
+                    </p>
                   ) : !copyAllowed ? (
                     <div className="notice">
                       <p>
                         {t(
-                          "Local only. Allow clipboard sharing for this session to copy selected context.",
-                          "محلي فقط. اسمح بالمشاركة عبر الحافظة لهذه الجلسة لنسخ السياق المختار.",
+                          "Copying is off. Allow clipboard sharing for this session to copy selected context.",
+                          "النسخ معطّل. اسمح بالمشاركة عبر الحافظة لهذه الجلسة لنسخ السياق المختار.",
                         )}
                       </p>
                       <button className="btn" onClick={() => allowCopy(true)}>

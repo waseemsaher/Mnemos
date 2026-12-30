@@ -68,6 +68,9 @@ export const test = base.extend<{ app: Page }>({
             if (cmd.startsWith("plugin:event|")) return 1
             const reply = await bridge.testHost(cmd, args)
             if ("Err" in reply) throw reply.Err
+            // Let tests model owner edits from a second client during a preview.
+            if (cmd === "unlock")
+              Object.assign(window, { testSession: (reply.Ok as { id: number }).id })
             return reply.Ok
           },
           transformCallback: () => 1,

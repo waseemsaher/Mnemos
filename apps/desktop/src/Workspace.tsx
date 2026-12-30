@@ -23,14 +23,15 @@ import {
 } from "lucide-react"
 import Mark from "./Mark.svg"
 import { WorkspaceContext, translator, useRead } from "./state"
-import type { Modal, Page, Preferences, Session } from "./model"
+import type { Modal, Page, Preferences, Profile, Session } from "./model"
 import { Load, ProjectLabel } from "./ui"
 import { Dialogs } from "./Dialogs"
 import { Overview, Projects } from "./Overview"
 import { SearchView, Conversations, Thread, FilesView } from "./Library"
 import { Memories, MemoryDetail } from "./Memory"
 import { ContextBuilder } from "./Context"
-import { Backups, Privacy, Settings } from "./Settings"
+import { Backups, Settings } from "./Settings"
+import { Privacy, profileName } from "./Privacy"
 
 type Props = {
   session: Session
@@ -79,10 +80,20 @@ export function Workspace({ session, prefs, change, lock }: Props) {
   const [collapsed, setCollapsed] = useState(false)
   const [modal, show] = useState<Modal | null>(null)
   const [toast, setToast] = useState<{ message: string; error: boolean } | null>(null)
-  const [copyAllowed, allowCopy] = useState(false)
+  const [clipboardMode, setClipboardMode] = useState<Profile>()
   const main = useRef<HTMLElement>(null)
   const projects = useRead(id, revision, "projects", undefined)
   const stats = useRead(id, revision, "stats", undefined)
+  const mode = stats.data?.privacy
+  const copyAllowed = !incognito && !!mode && mode !== "local_only" && clipboardMode === mode
+  const allowCopy = useCallback(
+    (enabled: boolean) =>
+      setClipboardMode(enabled && !incognito && mode !== "local_only" ? mode : undefined),
+    [incognito, mode],
+  )
+  useEffect(() => {
+    if (mode && clipboardMode && mode !== clipboardMode) setClipboardMode(undefined)
+  }, [mode, clipboardMode])
   const refresh = useCallback(() => setRevision((r) => r + 1), [])
   const notify = useCallback((message: string, error = false) => setToast({ message, error }), [])
   const go = useCallback((next: Page) => {
@@ -273,9 +284,9 @@ export function Workspace({ session, prefs, change, lock }: Props) {
                 <span className="status-dot" />
                 {incognito
                   ? t("Temporary", "مؤقت")
-                  : copyAllowed
-                    ? t("Manual sharing", "مشاركة يدوية")
-                    : t("Local only", "محلي فقط")}
+                  : mode
+                    ? profileName(mode, t)
+                    : t("Checking…", "جارٍ التحقّق…")}
               </button>
               <button className="btn compact" onClick={lock} title="Ctrl L">
                 <LockKeyhole />

@@ -7,9 +7,7 @@ import {
   Download,
   EyeOff,
   FileJson,
-  FolderLock,
   Keyboard,
-  LockKeyhole,
   ShieldCheck,
   SlidersHorizontal,
   type LucideIcon,
@@ -20,7 +18,7 @@ import type { Preferences } from "./model"
 import { useWorkspace } from "./state"
 import { Empty, Title } from "./ui"
 
-function Card({
+export function Card({
   icon: Icon,
   title,
   children,
@@ -39,7 +37,7 @@ function Card({
     </section>
   )
 }
-function Row({
+export function Row({
   title,
   detail,
   children,
@@ -215,107 +213,6 @@ export function Settings() {
           </Row>
         </Card>
       </fieldset>
-    </>
-  )
-}
-
-export function Privacy() {
-  const { t, session, stats, allowCopy, copyAllowed, lock } = useWorkspace()
-  return (
-    <>
-      <Title
-        title={t("Privacy", "الخصوصية")}
-        subtitle={t(
-          "This workspace has no remote AI or synchronization connection.",
-          "لا تتصل مساحة العمل بمزامنة أو ذكاء اصطناعي بعيد.",
-        )}
-      >
-        <button className="btn" onClick={lock}>
-          <LockKeyhole />
-          {session.incognito ? t("End session", "إنهاء الجلسة") : t("Lock vault", "قفل الخزنة")}
-        </button>
-      </Title>
-      <div className="settings-list">
-        <Card title={t("Current session", "الجلسة الحالية")} icon={ShieldCheck}>
-          <Row
-            title={
-              session.incognito ? t("Incognito", "تصفّح خفي") : t("Encrypted vault", "خزنة مشفرة")
-            }
-            detail={
-              session.incognito
-                ? t(
-                    "This separate, in-memory workspace is discarded on lock or close. Backup, export and clipboard integration are off.",
-                    "تُحذف مساحة العمل المؤقتة المنفصلة من الذاكرة عند القفل أو الإغلاق. النسخ الاحتياطي والتصدير والحافظة معطلة.",
-                  )
-                : t(
-                    "This vault uses SQLCipher. Use a separate vault for another account or workplace.",
-                    "تستخدم الخزنة SQLCipher. استخدم خزنة منفصلة لحساب آخر أو للعمل.",
-                  )
-            }
-          >
-            <span className="tag">
-              {stats?.conversations ?? "—"} {t("conversations", "محادثة")}
-            </span>
-          </Row>
-          {!session.incognito && (
-            <Row
-              title={t("Context sharing", "مشاركة السياق")}
-              detail={t(
-                "Local only disables the copy button. Manual sharing permits explicit clipboard copies until lock. Other applications may read or retain clipboard contents.",
-                "يعطّل الوضع المحلي زر النسخ. تسمح المشاركة اليدوية بالنسخ الصريح حتى القفل. قد تقرأ تطبيقات أخرى محتوى الحافظة أو تحتفظ به.",
-              )}
-            >
-              <select
-                aria-label={t("Context sharing", "مشاركة السياق")}
-                value={copyAllowed ? "manual" : "local"}
-                onChange={(e) => allowCopy(e.target.value === "manual")}
-              >
-                <option value="local">{t("Local only", "محلي فقط")}</option>
-                <option value="manual">{t("Manual sharing", "مشاركة يدوية")}</option>
-              </select>
-            </Row>
-          )}
-          <Row
-            title={t("Sensitive items", "العناصر الحساسة")}
-            detail={t(
-              "Sensitive conversations remain searchable in the vault. Context preparation excludes them. Basic pattern checks can miss secrets. Review every preview and export.",
-              "تبقى المحادثات الحساسة متاحة للبحث في الخزنة وتُستبعد من السياق. قد تفوت آليات الكشف بعض الأسرار. راجع كل معاينة وتصدير.",
-            )}
-          />
-          <Row
-            title={t("External services", "الخدمات الخارجية")}
-            detail={t(
-              "Mnemos cannot change provider history, training, retention or the network activity of other apps.",
-              "لا يمكن للتطبيق التحكم في سجل المزوّد والتدريب والاحتفاظ بالبيانات أو نشاط الشبكة لتطبيقات أخرى.",
-            )}
-          />
-        </Card>
-        <Card title={t("Your data", "بياناتك")} icon={FolderLock}>
-          <Row
-            title={t("Account boundaries", "حدود الحسابات")}
-            detail={t(
-              "Open one vault at a time. Projects in the same vault share an access boundary.",
-              "افتح خزنة واحدة كل مرة. تشترك المشاريع داخل الخزنة نفسها في حدود الوصول.",
-            )}
-          />
-          <Row
-            title={t("Forget an item", "نسيان عنصر")}
-            detail={t(
-              "Open a conversation or file to remove it and its local index. Existing backups, exports, clipboard history and provider copies remain separate.",
-              "افتح المحادثة أو الملف لإزالته مع فهرسه المحلي. تبقى النسخ الاحتياطية والصادرات وسجل الحافظة ونسخ المزوّد منفصلة.",
-            )}
-          />
-          {!session.incognito && (
-            <Row
-              title={t("Incognito", "تصفّح خفي")}
-              detail={t(
-                "Lock the vault and choose an incognito session from the welcome screen. Existing vaults stay closed.",
-                "اقفل الخزنة واختر الجلسة الخفية من شاشة الترحيب. تبقى الخزن الأخرى مغلقة.",
-              )}
-            />
-          )}
-        </Card>
-      </div>
     </>
   )
 }

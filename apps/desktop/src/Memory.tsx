@@ -33,7 +33,7 @@ import {
   Title,
 } from "./ui"
 
-function names(t: Translate) {
+export function memoryNames(t: Translate) {
   return {
     identity: t("Identity", "الهوية"),
     project: t("Project", "المشروع"),
@@ -62,7 +62,7 @@ function localInput(timestamp?: number | null) {
 
 function Fields({ item, compact = false }: { item: Memory; compact?: boolean }) {
   const { t, prefs } = useWorkspace()
-  const labels = names(t)
+  const labels = memoryNames(t)
   return (
     <span className="memory-fields">
       <span className="meta flex-wrap">
@@ -185,7 +185,7 @@ export function MemoryDetail({ id }: { id: number }) {
         {t("Memories", "الذكريات")}
       </button>
       <Title
-        title={names(t)[item.kind]}
+        title={memoryNames(t)[item.kind]}
         subtitle={t("Created ", "تاريخ الإنشاء ") + date(item.created, prefs.language, true)}
       >
         <button
@@ -265,7 +265,7 @@ export function MemoryDialog({ modal }: { modal: Extract<Modal, { kind: "memory"
   const [sensitive, setSensitive] = useState(history ? true : (initial?.sensitive ?? true))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const labels = names(t)
+  const labels = memoryNames(t)
   const parsedTags = Array.from(
     new Set(
       tags

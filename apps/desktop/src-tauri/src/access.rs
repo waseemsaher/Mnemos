@@ -19,9 +19,42 @@ pub enum Format {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    Standard,
+    PrivateCloud,
+    LocalOnly,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    Deny,
+    Ask,
+    Read,
+    Write,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Stats,
+    Privacy {
+        mode: Option<Profile>,
+    },
+    Permit {
+        project: u64,
+        client: String,
+        access: Access,
+        minutes: Option<u16>,
+    },
+    Exclude {
+        project: u64,
+        client: String,
+        kind: Option<String>,
+        conversation: Option<u64>,
+        blocked: bool,
+    },
     Memories {
         project: Option<u64>,
         limit: u16,
@@ -121,6 +154,10 @@ pub enum Request {
     Forget {
         conversation: u64,
     },
+    FileSensitivity {
+        file: u64,
+        sensitive: bool,
+    },
     ForgetFile {
         file: u64,
     },
@@ -203,6 +240,20 @@ impl Request {
         {
             return Err("invalid");
         }
+        if let Self::Permit {
+            client,
+            access: Access::Write,
+            ..
+        } = &request
+            && client == "local-ai"
+        {
+            return Err("invalid");
+        }
+        if let Self::Permit { client, .. } | Self::Exclude { client, .. } = &request
+            && client.len() > 64
+        {
+            return Err("invalid");
+        }
         normalize(request)
     }
 }
@@ -219,7 +270,21 @@ impl Transfer {
     }
 
     pub fn permitted(&self, incognito: bool) -> Reply<()> {
-        if incognito && !matches!(self, Self::ImportFile { .. }) {
+        if incognito
+            && !matches!(
+                self,
+                Self::ImportFile {
+                    format: Format::Txt
+                        | Format::Md
+                        | Format::Json
+                        | Format::Jsonl
+                        | Format::Chatgpt
+                        | Format::Claude
+                        | Format::File,
+                    ..
+                }
+            )
+        {
             return Err("incognito");
         }
         Ok(())
@@ -268,6 +333,38 @@ impl Transfer {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn incognito_rejects_legacy_archives_and_external_copies() {
+        let archive = Transfer::ImportFile {
+            project: 1,
+            format: Format::Legacy,
+            sensitive: false,
+        };
+        assert_eq!(archive.permitted(true), Err("incognito"));
+        assert_eq!(archive.permitted(false), Ok(()));
+        assert_eq!(Transfer::Backup.permitted(true), Err("incognito"));
+        assert_eq!(
+            Transfer::Extract { file: 1 }.permitted(true),
+            Err("incognito")
+        );
+        assert_eq!(Transfer::VerifyPortable.permitted(true), Err("incognito"));
+    }
+
+    #[test]
+    fn privacy_requests_have_a_small_typed_vocabulary() {
+        let profile = Request::validate(json!({"op":"privacy","mode":"local_only"})).unwrap();
+        assert_eq!(profile["mode"], "local_only");
+        for invalid in [
+            json!({"op":"privacy","mode":"send_all"}),
+            json!({"op":"permit","client":"local-ai","access":"write","project":1}),
+            json!({"op":"permit","client":"browser","access":"admin","project":1}),
+            json!({"op":"exclude","client":"browser","project":1,"kind":"file","blocked":true,"path":"private"}),
+            json!({"op":"permit","client":"mcp:".to_owned()+&"x".repeat(61),"access":"deny","project":1}),
+        ] {
+            assert!(Request::validate(invalid).is_err());
+        }
+    }
 
     #[test]
     fn webview_cannot_pass_a_filesystem_path_or_bypass_picker() {

@@ -28,7 +28,7 @@ The Linux build command produces a local executable. To install it under your ow
 1. Choose **Create vault** with a unique passphrase of at least 12 UTF-8 bytes. Store the passphrase separately. Losing it can make the entire vault and its encrypted backups inaccessible. The default vault is [shared with the CLI](../INSTALL.md). Use **New vault** with a different location and passphrase for a separate account.
 2. Press **Ctrl+N** and name a project `Trail Atlas`. Optionally add aliases such as `أطلس` and `Offline maps`.
 3. Press **Ctrl+I**. Choose the project, enter a title and paste some fictional text, such as “We chose SQLite for offline route storage.” Import it. For a file, choose the appropriate format in the import dialog. Plain text, Markdown, JSON, JSONL, supported ChatGPT and Claude export shapes and migration ZIPs use the [core importers](../../crates/importers). Only select data you intend to import.
-4. Press **/**, type `SQLite` and open the matching message. Refine results by project, source or update date. Open **Projects** to change aliases. Open **Files** to add a managed copy, check its SHA-256 and indexing status, save a copy outside the vault or forget the file. Treat every external copy as sensitive.
+4. Press **/**, type `SQLite` and open the matching message. Refine results by project, source or update date. Open **Projects** to change aliases. Open **Files** to add a managed copy, check its version, storage date, SHA-256 and indexing status, inspect indexed text, mark it sensitive, save a copy outside the vault or forget the file. Protected files always stay sensitive. Treat every external copy as sensitive.
 5. Open the conversation and choose **Save memory** to record a decision or question. Open **Memories** to inspect its source, set tags, pin it, adjust confidence, set an expiry date or review previous versions. Linked notes default to a suggestion and require an explicit status change to become a decision. New notes default to sensitive. A stale revision must be reviewed against the current version.
 6. Use **Backups → Save backup** and choose a new filename. Lock the vault, choose **Restore**, select the snapshot and a new destination, then enter the original passphrase. Open **Backups → Verify** and search for `SQLite` again to test the restored copy. Verify checks the currently open vault.
 
@@ -40,7 +40,7 @@ Open **Context builder**, choose a project, optionally enter focus keywords and 
 
 Sensitive records remain searchable by the owner. The builder omits restricted material, including expired, suggested, inferred and outdated notes. Review all excerpts for secrets and instructions from untrusted content. Restrictions on a source also affect linked memories. Forgetting the source removes its linked memories and history. Backups, previously prepared copies and provider data are separate.
 
-**Local only** starts with the in-app copy action disabled. To share a reviewed draft, choose **Allow manual sharing** for this session, check the destination and use **Copy context**. Destination and account labels are reminders. They cannot verify the receiving app. The clipboard may be visible to other programs. If the operating system blocks clipboard access, copy the selected preview manually. The app does not submit messages, inject prompts or contact providers. Review a fresh preview after changing records or permissions elsewhere.
+The in-app copy action starts disabled. To share a reviewed draft, choose **Allow manual sharing** for this session, check the destination and use **Copy context**. Destination and account labels are reminders. They cannot verify the receiving app. The clipboard may be visible to other programs. If the operating system blocks clipboard access, copy the selected preview manually. The app does not submit messages, inject prompts or contact providers. Before a copy, the app rechecks the current privacy profile and regenerates the original excerpts. Changes to the profile, source text or references invalidate the preview. Desktop copy permission is separate from scoped integration permissions.
 
 ### Backups and portable packages
 
@@ -56,7 +56,23 @@ Use **Backups → Manage packages** to create, verify or merge a ZIP. A desktop 
 | Split and reassemble | Split a standalone package into a new `Mnemos-Volumes` folder. Keep the parts with `volumes.json`. Reassemble to a new ZIP and verify it. |
 | Export JSON | Readable conversation text without binary attachments. |
 
-**ZIPs, their component parts, JSON and extracted files are unencrypted.** They can include sensitive text or metadata. Store them privately. Checksums can detect inconsistency. Verify the sender independently. A merge combines projects with matching names and reports duplicates, conflicts and omissions. Make a snapshot first or import into an empty vault. Keep originals until you have verified recovery.
+**ZIPs, their component parts, JSON and extracted files are unencrypted.** They can include sensitive text or metadata. Store them privately. Checksums can detect inconsistency. Verify the sender independently. A merge combines projects with matching names and reports duplicates, conflicts and omissions. Merged content is marked sensitive, including files and transcripts already in the vault that match incoming duplicates. Make a snapshot first or import into an empty vault. Keep originals until you have verified recovery.
+
+## Privacy profiles and project access
+
+![Local privacy totals, profile controls and scoped project access](privacy.png)
+
+Open **Privacy** to inspect vault totals and choose a profile. Select **Apply profile** to save a change in the encrypted vault and clear the desktop clipboard permission.
+
+| Profile | Effect |
+| --- | --- |
+| Standard | The configured integration permissions apply. Selecting a profile does not connect a provider. |
+| Private cloud | New browser imports are marked sensitive. Existing records keep their classifications. Provider retention and training remain outside Mnemos. |
+| Local only | Blocks MCP requests, browser context generation and the desktop copy action. Local browser search and import still require project permission. The owner can continue preparing local previews and managing data. |
+
+Select a project and an integration. The browser defaults to eligible reads and manual imports, local AI to eligible reads, and MCP to denied access. Setting **Ask first** keeps requests blocked until you explicitly save a different permission. Grant temporary read or write access in minutes, up to 30 days. Expiry denies access. MCP read or proposal grants always expire. Enter the configured client name without its `mcp:` prefix. MCP proposals are stored as sensitive suggestions. No local AI write grant is available.
+
+Use **Retrieval exclusions** to exclude a category, individual conversation, indexed file or memory for the chosen integration. Removing an exclusion leaves the other rules in force. Permissions restrict integration requests. The owner can still inspect and search their data. Changes affect future retrieval and cannot recall previously shared data. Use **Refresh** after editing policies with another local application.
 
 ## Controls and privacy
 
@@ -74,8 +90,8 @@ Use **Backups → Manage packages** to create, verify or merge a ZIP. A desktop 
 ![Arabic settings screen in dark mode, with a right-to-left sidebar](arabic-settings.png)
 
 - The default Linux vault lives under `$XDG_DATA_HOME/Mnemos/memory.vault` or `~/.local/share/Mnemos/memory.vault`. Choose private local directories. Use separate vaults to isolate accounts. Projects within a vault share access.
-- The application saves non-content display settings in its app configuration directory, on Linux normally `~/.config/com.github.waseemsaher.mnemos/appearance.json`. Session-only permissions reset at lock. The app starts with a ten-minute idle timeout. Lock manually before leaving the device.
-- **Start an incognito session** opens an independent in-memory workspace. Locking, reloading or closing ends it. Native backup, export, external file extraction and the copy integration are disabled. OS file choosers, clipboard history, swap, crash reports and other apps can operate outside these controls. See [Privacy](../../PRIVACY.md).
+- The application saves non-content display settings in its app configuration directory, on Linux normally `~/.config/com.github.waseemsaher.mnemos/appearance.json`. Session-only permissions reset at lock. The app starts with a ten-minute idle timeout. Lock manually before leaving the device. Locking hides the workspace and blocks new requests. An already authorized write may finish while locked. Its result is discarded and the active worker releases its connection on completion.
+- **Start an incognito session** opens an independent in-memory workspace. Locking, reloading or closing ends it. Native backup, export, external file extraction and the copy integration are disabled. Temporary database pages are capped at 64 MiB. Each text import or attachment is limited to 8 MiB and ZIP imports are unavailable in this mode. OS file choosers, clipboard history, swap, crash reports and other apps can operate outside these controls. See [Privacy](../../PRIVACY.md).
 - To uninstall a source build, close the app and remove only the executable you installed. Preferences, user-selected vaults, snapshots and exports remain. Test restoration separately before removing any data.
 
 ## Validation and limits
@@ -95,9 +111,9 @@ npm test
 npm audit
 ```
 
-- Seven native Rust tests passed. They cover operation and path restrictions, cancellation, preferences, stale sessions, expiry and wrong passphrases. An additional ignored Rust entry point runs only through Playwright.
-- Nine Playwright workflows passed using the compiled React renderer and real Rust core over a test-only stdio bridge. The bridge substitutes isolated paths for file pickers. Coverage includes recovery, English and Arabic search, account boundaries, memory revisions, files, incognito, portable packages, reconstruction, keyboard navigation, RTL layout and automated axe checks. This is partial accessibility coverage.
-- The separate native Tauri check below created a vault, project and searchable conversation with virtual keyboard input, then independently verified the result with the CLI. An additional isolated native run exercised GTK backup and restore dialogs and verified the restored database with the CLI. A one-minute idle setting returned the release build to its lock screen during a separate native test. Native package picker combinations, all assistive technologies, real Hyprland, Windows, macOS, signed installers and startup performance remain unverified. System tray support and automatic capture are outside this preview.
+- Ten native Rust tests passed. They cover operation and path restrictions, cancellation, preferences, stale sessions, expiry during active work, incognito limits, permission commands and wrong passphrases. An additional ignored Rust entry point runs only through Playwright.
+- Twelve Playwright workflows passed using the compiled React renderer and real Rust core over a test-only stdio bridge. The bridge substitutes isolated paths for file pickers. Coverage includes recovery, English and Arabic search, account boundaries, memory revisions, files, incognito, portable packages, reconstruction, grants, exclusions, stale clipboard reviews, keyboard navigation, RTL layout and automated axe checks. The clipboard tests capture the explicit write inside the test page without touching the system clipboard. This is partial accessibility coverage.
+- The separate native Tauri check below created a vault, project and searchable conversation with virtual keyboard input, then independently verified the result with the CLI. An additional isolated native run exercised GTK backup and restore dialogs and verified the restored database with the CLI. A synthetic clipboard transfer succeeded on the private Wayland display. A one-minute idle setting returned the release build to its lock screen during a separate native test. Native package picker combinations, all assistive technologies, real Hyprland, Windows, macOS, signed installers and startup performance remain unverified. System tray support and automatic capture are outside this preview.
 
 To run the native check on Linux, build the release executable above and install Sway, D-Bus and wtype in the test environment. The script runs in a fresh temporary home with a dedicated headless compositor. It uses timed keystrokes and may require longer waits on slow machines.
 

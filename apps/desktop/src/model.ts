@@ -19,7 +19,29 @@ export type Choice = "new_default" | "open_default" | "new" | "open" | "restore"
 export type Pending = { id: number; name: string }
 export type Session = Pending & { incognito: boolean }
 export type Start = { default_exists: boolean; preferences: Preferences }
+export type Profile = "standard" | "local_only" | "private_cloud"
+export type Access = "deny" | "ask" | "read" | "write"
+export type Grant = {
+  client: string
+  project: number
+  access: Access
+  expires: number | null
+}
+export type Exception = {
+  client: string
+  project: number
+  conversation: number | null
+  kind: string | null
+}
+export type PrivacyReport = {
+  mode: Profile
+  sensitive: number
+  memories: number
+  permissions: Grant[]
+  exclusions: Exception[]
+}
 export type Stats = {
+  privacy: Profile
   projects: number
   conversations: number
   messages: number
@@ -107,6 +129,10 @@ export type VaultFile = {
   sha256: string
   size: number
   protected: boolean
+  sensitive: boolean
+  version: number
+  stored_at: number | null
+  conversation: number | null
   indexed: boolean
 }
 export type Format = "txt" | "md" | "json" | "jsonl" | "chatgpt" | "claude" | "legacy" | "file"
@@ -117,6 +143,7 @@ export type Filters = Scope & { source?: string; since?: number }
 
 // Each allowed operation has one input and one response type.
 export type Queries = {
+  privacy: [{ mode?: Profile }, PrivacyReport]
   projects: [undefined, Project[]]
   memories: [PageRequest & Scope, Memory[]]
   memory: [{ id: number }, Memory]
@@ -142,6 +169,11 @@ export type Queries = {
   verify: [undefined, { ok: true }]
 }
 export type Operations = Queries & {
+  permit: [{ project: number; client: string; access: Access; minutes?: number }, Grant]
+  exclude: [
+    { project: number; client: string; kind?: string; conversation?: number; blocked: boolean },
+    { blocked: boolean },
+  ]
   remember: [
     MemoryFields & { project: number; source_conversation?: number },
     { id: number; version: number },
@@ -162,6 +194,7 @@ export type Operations = Queries & {
   move: [{ conversation: number; project: number }, { id: number }]
   sensitivity: [{ conversation: number; sensitive: boolean }, { id: number }]
   forget: [{ conversation: number }, { id: number }]
+  file_sensitivity: [{ file: number; sensitive: boolean }, { id: number; sensitive: boolean }]
   forget_file: [{ file: number }, { id: number }]
 }
 export type PackageKind = "full" | "lightweight" | "context"

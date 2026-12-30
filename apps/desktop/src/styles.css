@@ -1560,3 +1560,82 @@ button .memory-text {
 .report dd {
   font-weight: 600;
 }
+
+/* Privacy controls */
+.privacy-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  gap: 14px;
+  padding: 17px 21px;
+  border-top: 1px solid var(--line);
+}
+.privacy-summary strong {
+  display: block;
+  font-size: 1.47rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.privacy-summary span,
+.current-access span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.policy-change,
+.current-access {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 21px 17px;
+}
+.policy-change p {
+  flex: 1 1 260px;
+}
+.current-access {
+  padding: 12px 15px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.current-access > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  flex: 1;
+}
+.current-access strong {
+  font-weight: 570;
+}
+.access-fields,
+.exclusions,
+.access-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.access-fields {
+  border-top: 1px solid var(--line);
+  padding: 18px 21px;
+}
+.exclusions {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 18px;
+}
+.exclusions h3 {
+  font-size: 1rem;
+  font-weight: 595;
+}
+.exclusions > button,
+.access-form > button {
+  justify-self: start;
+}
+.access-fields .field {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.access-fields .btn.compact {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

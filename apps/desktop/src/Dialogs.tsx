@@ -18,7 +18,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react"
-import { bytes } from "./format"
+import { bytes, date } from "./format"
 import { explain, operate, transfer } from "./ipc"
 import { MemoryDialog, ForgetMemory } from "./Memory"
 import { Packages } from "./Packages"
@@ -201,6 +201,14 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
       ) : (
         <form onSubmit={save}>
           <fieldset disabled={busy} className="dialog-body">
+            {session.incognito && (
+              <p className="notice">
+                {t(
+                  "Incognito allows 64 MiB of database pages and up to 8 MiB per text import or attachment. ZIP imports are unavailable.",
+                  "تسمح الجلسة الخفية بصفحات قاعدة بيانات حتى 64 ميبي بايت و8 ميبي بايت لكل نص أو مرفق. لا يمكن استيراد ZIP.",
+                )}
+              </p>
+            )}
             <div className="segments">
               {modes.map(([id, label]) => (
                 <button
@@ -235,7 +243,7 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
                     <option value="jsonl">JSONL</option>
                     <option value="chatgpt">ChatGPT JSON</option>
                     <option value="claude">Claude JSON</option>
-                    {mode === "load" && (
+                    {mode === "load" && !session.incognito && (
                       <option value="legacy">{t("Migration ZIP", "ملف ترحيل ZIP")}</option>
                     )}
                   </select>
@@ -331,14 +339,21 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
 }
 
 function FileDialog({ file }: { file: VaultFile }) {
-  const { session, refresh, notify, show, t } = useWorkspace()
-  const [action, setAction] = useState<"extract" | "forget" | null>(null)
+  const { session, refresh, notify, show, t, prefs, go } = useWorkspace()
+  const [action, setAction] = useState<"extract" | "forget" | "privacy" | null>(null)
+  const classify = file.sensitive
+    ? t("Remove sensitivity", "إزالة الحساسية")
+    : t("Mark sensitive", "تحديد كحسّاس")
   const { busy, submit, error } = useTask()
   const save = submit(async () => {
     if (action === "forget") {
       await operate(session.id, "forget_file", { file: file.id })
       refresh()
       notify(t("File and its index removed from this vault.", "أُزيل الملف وفهرسه من هذه الخزنة."))
+    } else if (action === "privacy") {
+      await operate(session.id, "file_sensitivity", { file: file.id, sensitive: !file.sensitive })
+      refresh()
+      notify(t("File sensitivity updated", "حُدِّث تصنيف الملف"))
     } else if (action === "extract") {
       const output = await transfer(session.id, "extract", { file: file.id })
       if (!output) return
@@ -358,10 +373,53 @@ function FileDialog({ file }: { file: VaultFile }) {
             <bdi>{bytes(file.size)}</bdi>
             <ProjectLabel id={file.project} />
           </div>
+          <div className="actions">
+            <span className="tag">
+              {t("Version", "الإصدار")} {file.version}
+            </span>
+            {file.stored_at !== null && (
+              <bdi className="muted">{date(file.stored_at, prefs.language, true)}</bdi>
+            )}
+            {!!file.conversation && !action && (
+              <button
+                type="button"
+                className="link"
+                onClick={() => go({ view: "thread", conversation: file.conversation! })}
+              >
+                {t("View indexed text", "عرض النص المفهرس")}
+              </button>
+            )}
+          </div>
+          <div className="actions">
+            <span className="muted">
+              {file.sensitive
+                ? t("Sensitive file", "ملف حسّاس")
+                : t("No sensitivity flag", "غير مصنف كحسّاس")}
+            </span>
+            {!file.protected && !action && (
+              <button type="button" className="btn compact" onClick={() => setAction("privacy")}>
+                <ShieldCheck />
+                {classify}
+              </button>
+            )}
+          </div>
           <p className="hint">SHA-256</p>
           <code className="hash" dir="ltr">
             {file.sha256}
           </code>
+          {action === "privacy" && (
+            <p className="notice">
+              {file.sensitive
+                ? t(
+                    "This may allow indexed text in context and permitted integrations. Linked notes keep their own restrictions.",
+                    "قد يُسمح بإدراج النص المفهرس في السياق والتكاملات المصرّح بها. تبقى قيود الملاحظات المرتبطة.",
+                  )
+                : t(
+                    "Exclude indexed text and linked notes from prepared context. This does not affect backups or earlier copies.",
+                    "استبعاد النص المفهرس والملاحظات المرتبطة من السياق. لا يؤثر ذلك على النسخ الاحتياطية أو السابقة.",
+                  )}
+            </p>
+          )}
           {action === "forget" && (
             <p className="error">
               {t(
@@ -384,7 +442,11 @@ function FileDialog({ file }: { file: VaultFile }) {
           <FormActions
             busy={busy}
             label={
-              action === "forget" ? t("Forget file", "نسيان الملف") : t("Save copy…", "حفظ نسخة…")
+              action === "privacy"
+                ? classify
+                : action === "forget"
+                  ? t("Forget file", "نسيان الملف")
+                  : t("Save copy…", "حفظ نسخة…")
             }
             danger={action === "forget"}
           />

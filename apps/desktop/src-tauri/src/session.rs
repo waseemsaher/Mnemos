@@ -4,7 +4,7 @@ use mnemos_core::{Vault, default_path};
 use serde::Serialize;
 use std::{
     path::PathBuf,
-    sync::{Condvar, Mutex, MutexGuard},
+    sync::{Arc, Condvar, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
@@ -33,7 +33,9 @@ pub struct PendingInfo {
 
 struct Session {
     info: SessionInfo,
-    vault: Vault,
+    // Only the operation worker locks this handle. The idle timer must never
+    // wait for a SQL transaction, an import or a disk write to finish.
+    vault: Arc<Mutex<Vault>>,
     deadline: Instant,
     timeout: Duration,
 }
@@ -129,7 +131,7 @@ impl Hub {
         };
         state.active = Some(Session {
             info: info.clone(),
-            vault,
+            vault: Arc::new(Mutex::new(vault)),
             deadline: Instant::now() + timeout,
             timeout,
         });
@@ -138,19 +140,36 @@ impl Hub {
         Ok(info)
     }
 
+    fn current(state: &Workspace, id: u64) -> Reply<&Session> {
+        let session = state.active.as_ref().ok_or("locked")?;
+        if session.info.id != id || session.deadline <= Instant::now() {
+            return Err("locked");
+        }
+        Ok(session)
+    }
+
     pub fn with_session<T>(
         &self,
         id: u64,
         operation: impl FnOnce(&mut Vault, bool) -> Reply<T>,
     ) -> Reply<T> {
-        let mut state = self.state()?;
-        let active = state.active.as_mut().ok_or("locked")?;
-        if active.info.id != id || active.deadline <= Instant::now() {
-            return Err("locked");
-        }
-        active.deadline = Instant::now() + active.timeout;
-        self.changed.notify_one();
-        operation(&mut active.vault, active.info.incognito)
+        let handle = {
+            let state = self.state()?;
+            Self::current(&state, id)?.vault.clone()
+        };
+        let mut vault = handle.lock().map_err(|_| "unavailable")?;
+        // A queued operation may have waited behind a long import. Reauthorize
+        // after acquiring the vault, then release the deadline mutex immediately.
+        let incognito = {
+            let state = self.state()?;
+            Self::current(&state, id)?.info.incognito
+        };
+        let result = operation(&mut vault, incognito);
+        // An already authorized write can complete after lock. Do not return
+        // any result or error from a closed or superseded session.
+        let state = self.state()?;
+        Self::current(&state, id)?;
+        result
     }
 
     pub fn activity(&self, id: u64, minutes: u8) -> Reply<()> {
@@ -256,6 +275,44 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    #[test]
+    fn expiry_notifies_while_busy_and_suppresses_results_after_unlock() {
+        use std::sync::mpsc::channel;
+        let hub = Hub::default();
+        let id = hub.choose(Choice::Incognito).unwrap().id;
+        hub.unlock(id, "", 1).unwrap();
+        let (running, started) = channel();
+        let (finish, resume) = channel();
+        let (notify, locked) = channel();
+        let bound = Duration::from_secs(3);
+        std::thread::scope(|scope| {
+            let hub = &hub;
+            let worker = scope.spawn(move || {
+                hub.with_session(id, |_, _| {
+                    running.send(()).unwrap();
+                    resume.recv_timeout(bound).unwrap();
+                    Ok("private result")
+                })
+            });
+            started.recv_timeout(bound).unwrap();
+            let timer = scope.spawn(|| notify.send(hub.wait_for_lock()).unwrap());
+            {
+                let mut state = hub.state().unwrap();
+                state.active.as_mut().unwrap().deadline = Instant::now();
+                hub.changed.notify_one();
+            }
+            assert_eq!(locked.recv_timeout(bound).unwrap(), Ok(id));
+            assert!(!worker.is_finished());
+            assert_eq!(hub.with_session(id, |_, _| Ok(())), Err("locked"));
+            let next = hub.choose(Choice::Incognito).unwrap().id;
+            hub.unlock(next, "", 1).unwrap();
+            finish.send(()).unwrap();
+            assert_eq!(worker.join().unwrap(), Err("locked"));
+            timer.join().unwrap();
+            assert!(hub.with_session(next, |_, _| Ok(())).is_ok());
+        });
     }
 
     #[test]
