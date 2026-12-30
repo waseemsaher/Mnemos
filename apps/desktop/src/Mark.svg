@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <title>Mnemos</title>
+  <defs>
+    <linearGradient id="surface" x1="7" y1="0" x2="49" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7776F4"/>
+      <stop offset="1" stop-color="#4336B8"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="29" y1="31" x2="44" y2="14" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A9AFFE"/>
+      <stop offset="1" stop-color="#ECEDFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="16" fill="url(#surface)"/>
+  <path d="M47 46V18L32 32" stroke="url(#fold)" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M17 46V18L32 32" stroke="white" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M32 40L38 46L32 52L26 46Z" fill="#8BF3DE"/>
+</svg>

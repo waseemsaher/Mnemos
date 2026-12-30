@@ -1,0 +1,6 @@
+.qa/
+src-tauri/gen/
+.env*
+*.tsbuildinfo
+playwright-report/
+test-results/

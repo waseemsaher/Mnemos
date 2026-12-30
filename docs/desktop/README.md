@@ -1,0 +1,107 @@
+# Mnemos Desktop
+
+**0.2.0-alpha.1 · Linux developer preview.** Keep a local collection of conversations, files, decisions and notes. Search it in English or Arabic, prepare excerpts and restore an encrypted backup without opening a terminal after installation.
+
+![Mnemos overview with three fictional projects, recent conversations and local storage status](overview.png)
+
+[Watch a short native demo of search and context preparation](demo.gif). The recording uses synthetic data in an isolated Wayland session.
+
+## Build and run
+
+Start from a trusted checkout of the repository. Install the [Rust and SQLCipher build prerequisites](../INSTALL.md), a current Node.js release with npm and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. On Arch Linux, check for a C toolchain, pkg-config, OpenSSL, GTK 3, WebKitGTK 4.1 and librsvg. Use the native desktop session of your ordinary user.
+
+From the repository root, run these commands in a terminal.
+
+```sh
+cd apps/desktop
+npm ci --ignore-scripts
+npm run tauri build -- --no-bundle
+./src-tauri/target/release/mnemos-desktop
+```
+
+The build downloads dependencies. A finished application includes the frontend, icons and fonts, uses the system webview and runs independently of Vite, npm, the CLI and the browser extension. No AI model or API key is required. To limit concurrent Rust compilation on smaller systems, set `CARGO_BUILD_JOBS=2` before building. The desktop has its own Cargo workspace and lockfile so CLI builds can omit GTK and WebKit.
+
+The Linux build command produces a local executable. To install it under your own account, check that the destination is free, then copy the executable to a directory on your PATH, such as `~/.local/bin`. For development, `npm run tauri dev` starts Vite on loopback port 1420. Use fictional data and an isolated account for development sessions.
+
+## First conversation
+
+1. Choose **Create vault** with a unique passphrase of at least 12 UTF-8 bytes. Store the passphrase separately. Losing it can make the entire vault and its encrypted backups inaccessible. The default vault is [shared with the CLI](../INSTALL.md). Use **New vault** with a different location and passphrase for a separate account.
+2. Press **Ctrl+N** and name a project `Trail Atlas`. Optionally add aliases such as `أطلس` and `Offline maps`.
+3. Press **Ctrl+I**. Choose the project, enter a title and paste some fictional text, such as “We chose SQLite for offline route storage.” Import it. For a file, choose the appropriate format in the import dialog. Plain text, Markdown, JSON, JSONL, supported ChatGPT and Claude export shapes and migration ZIPs use the [core importers](../../crates/importers). Only select data you intend to import.
+4. Press **/**, type `SQLite` and open the matching message. Refine results by project, source or update date. Open **Projects** to change aliases. Open **Files** to add a managed copy, check its SHA-256 and indexing status, save a copy outside the vault or forget the file. Treat every external copy as sensitive.
+5. Open the conversation and choose **Save memory** to record a decision or question. Open **Memories** to inspect its source, set tags, pin it, adjust confidence, set an expiry date or review previous versions. Linked notes default to a suggestion and require an explicit status change to become a decision. New notes default to sensitive. A stale revision must be reviewed against the current version.
+6. Use **Backups → Save backup** and choose a new filename. Lock the vault, choose **Restore**, select the snapshot and a new destination, then enter the original passphrase. Open **Backups → Verify** and search for `SQLite` again to test the restored copy. Verify checks the currently open vault.
+
+### Prepare a continuation
+
+Open **Context builder**, choose a project, optionally enter focus keywords and select a detail level and budget. **Prepare preview** retrieves local excerpts. Review the exact text and original sources. Exclude unwanted messages before editing. Rebuilding the preview replaces your edits. Token counts estimate one token per three UTF-8 bytes, rounded up.
+
+![Context builder with a project, a token budget, source references and an editable local preview](context.png)
+
+Sensitive records remain searchable by the owner. The builder omits restricted material, including expired, suggested, inferred and outdated notes. Review all excerpts for secrets and instructions from untrusted content. Restrictions on a source also affect linked memories. Forgetting the source removes its linked memories and history. Backups, previously prepared copies and provider data are separate.
+
+**Local only** starts with the in-app copy action disabled. To share a reviewed draft, choose **Allow manual sharing** for this session, check the destination and use **Copy context**. Destination and account labels are reminders. They cannot verify the receiving app. The clipboard may be visible to other programs. If the operating system blocks clipboard access, copy the selected preview manually. The app does not submit messages, inject prompts or contact providers. Review a fresh preview after changing records or permissions elsewhere.
+
+### Backups and portable packages
+
+Use **Backups → Manage packages** to create, verify or merge a ZIP. A desktop file or folder chooser is required for each location. Cancel a chooser to abort before the transfer runs.
+
+| Choice | What to keep in mind |
+| --- | --- |
+| Encrypted snapshot | Preferred for recovery. Keep the snapshot and passphrase separately. |
+| Full ZIP | Includes managed records and eligible attachments. Protected file bytes are omitted. Select a project to restrict the package. |
+| Lightweight ZIP | Keeps the file inventory. Choose **Merge with local originals** and select a folder containing matching files. Reconstruction checks direct children against name, length and SHA-256. Hidden and protected locations are excluded. |
+| Context only | A small set of project excerpts for review. Use a snapshot to preserve the full history. |
+| Incremental | Select a full ZIP as the base and save the incremental ZIP separately. To verify or merge, select **Incremental package** and provide both ZIPs in order. |
+| Split and reassemble | Split a standalone package into a new `Mnemos-Volumes` folder. Keep the parts with `volumes.json`. Reassemble to a new ZIP and verify it. |
+| Export JSON | Readable conversation text without binary attachments. |
+
+**ZIPs, their component parts, JSON and extracted files are unencrypted.** They can include sensitive text or metadata. Store them privately. Checksums can detect inconsistency. Verify the sender independently. A merge combines projects with matching names and reports duplicates, conflicts and omissions. Make a snapshot first or import into an empty vault. Keep originals until you have verified recovery.
+
+## Controls and privacy
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+K | Command palette. Change to Ctrl+J or Ctrl+F in Settings. |
+| / | Search outside text fields |
+| Ctrl+N / Ctrl+I | Create a project / import |
+| Ctrl+, | Settings |
+| Ctrl+L | Lock and discard drafts |
+| Esc | Dismiss a dialog |
+
+**Settings** controls light, dark or system colors, English or Arabic layout, idle lock, interaction mode and the command shortcut. Assisted mode offers local suggestions on Overview. Passive hides them. The interface uses bundled Inter and Noto Sans Arabic fonts with [license notices](../../apps/desktop/public/licenses).
+
+![Arabic settings screen in dark mode, with a right-to-left sidebar](arabic-settings.png)
+
+- The default Linux vault lives under `$XDG_DATA_HOME/Mnemos/memory.vault` or `~/.local/share/Mnemos/memory.vault`. Choose private local directories. Use separate vaults to isolate accounts. Projects within a vault share access.
+- The application saves non-content display settings in its app configuration directory, on Linux normally `~/.config/com.github.waseemsaher.mnemos/appearance.json`. Session-only permissions reset at lock. The app starts with a ten-minute idle timeout. Lock manually before leaving the device.
+- **Start an incognito session** opens an independent in-memory workspace. Locking, reloading or closing ends it. Native backup, export, external file extraction and the copy integration are disabled. OS file choosers, clipboard history, swap, crash reports and other apps can operate outside these controls. See [Privacy](../../PRIVACY.md).
+- To uninstall a source build, close the app and remove only the executable you installed. Preferences, user-selected vaults, snapshots and exports remain. Test restoration separately before removing any data.
+
+## Validation and limits
+
+The Linux preview ran on an Arch-based x86-64 host with WebKitGTK 2.54.3, isolated software-rendered Sway/Wayland, Rust 1.101.0, Node 26.15.0 and Chromium 159. Screenshots show the running Tauri application with fictional projects.
+
+Run these checks from `apps/desktop` after installing dependencies. Playwright uses `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, system Chromium at `/usr/bin/chromium` or a Playwright-installed Chromium. If needed, install its test browser explicitly with `npx playwright install chromium`.
+
+```sh
+npm run check
+npm run build
+(cd src-tauri && cargo fmt --package mnemos-desktop --check)
+(cd src-tauri && cargo clippy --workspace --all-targets --locked -- -D warnings)
+(cd src-tauri && cargo test --workspace --locked)
+npm test
+(cd src-tauri && cargo deny check)
+npm audit
+```
+
+- Seven native Rust tests passed. They cover operation and path restrictions, cancellation, preferences, stale sessions, expiry and wrong passphrases. An additional ignored Rust entry point runs only through Playwright.
+- Nine Playwright workflows passed using the compiled React renderer and real Rust core over a test-only stdio bridge. The bridge substitutes isolated paths for file pickers. Coverage includes recovery, English and Arabic search, account boundaries, memory revisions, files, incognito, portable packages, reconstruction, keyboard navigation, RTL layout and automated axe checks. This is partial accessibility coverage.
+- The separate native Tauri check below created a vault, project and searchable conversation with virtual keyboard input, then independently verified the result with the CLI. An additional isolated native run exercised GTK backup and restore dialogs and verified the restored database with the CLI. A one-minute idle setting returned the release build to its lock screen during a separate native test. Native package picker combinations, all assistive technologies, real Hyprland, Windows, macOS, signed installers and startup performance remain unverified. System tray support and automatic capture are outside this preview.
+
+To run the native check on Linux, build the release executable above and install Sway, D-Bus and wtype in the test environment. The script runs in a fresh temporary home with a dedicated headless compositor. It uses timed keystrokes and may require longer waits on slow machines.
+
+```sh
+(cd ../.. && cargo build --locked -p mnemos-cli)
+bash tests/native-wayland.sh
+```

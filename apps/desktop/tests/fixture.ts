@@ -1,0 +1,126 @@
+import { execFileSync, spawn } from "node:child_process"
+import { createInterface } from "node:readline"
+import { test as base, expect, type Page } from "@playwright/test"
+
+let executable: string
+
+// Obtain the test executable from Cargo instead of guessing hashed target paths.
+base.beforeAll(async () => {
+  base.setTimeout(900_000)
+  const build = execFileSync("cargo", ["test", "--locked", "--no-run", "--message-format=json"], {
+    cwd: "src-tauri",
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "inherit"],
+  })
+  const binary = build
+    .trim()
+    .split("\n")
+    .map(
+      (line) =>
+        JSON.parse(line) as {
+          reason: string
+          profile?: { test: boolean }
+          executable?: string
+        },
+    )
+    .find((item) => item.reason === "compiler-artifact" && item.executable && item.profile?.test)
+  if (!binary?.executable) throw Error("Test executable unavailable")
+  executable = binary.executable
+})
+
+type Response = { Ok: unknown } | { Err: string }
+
+export const test = base.extend<{ app: Page }>({
+  app: async ({ page }, use) => {
+    const process = spawn(executable, ["browser_bridge", "--ignored", "--nocapture"], {
+      stdio: ["pipe", "pipe", "inherit"],
+    })
+    const pending: ((reply: Response) => void)[] = []
+    const lines = createInterface({ input: process.stdout })
+    lines.on("line", (line) => {
+      const marker = "MNEMOS_TEST "
+      if (line.startsWith(marker))
+        pending.shift()?.(JSON.parse(line.slice(marker.length)) as Response)
+    })
+    const finished = new Promise<number | null>((resolve) =>
+      process.once("close", (code) => {
+        for (const cb of pending) cb({ Err: "unavailable" })
+        resolve(code)
+      }),
+    )
+    await page.exposeFunction(
+      "testHost",
+      (cmd: string, args: Record<string, unknown>) =>
+        new Promise<Response>((resolve) => {
+          pending.push(resolve)
+          process.stdin.write(JSON.stringify({ cmd, args }) + "\n")
+        }),
+    )
+    await page.addInitScript(() => {
+      const bridge = window as unknown as {
+        testHost: (cmd: string, args: object) => Promise<Response>
+      }
+      Object.assign(window, {
+        __TAURI_INTERNALS__: {
+          async invoke(cmd: string, args: object = {}) {
+            // Only native file dialogs and the window event listener are substituted.
+            if (cmd.startsWith("plugin:event|")) return 1
+            const reply = await bridge.testHost(cmd, args)
+            if ("Err" in reply) throw reply.Err
+            return reply.Ok
+          },
+          transformCallback: () => 1,
+          unregisterCallback: () => {},
+        },
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      })
+    })
+    const unexpected: string[] = []
+    page.on("pageerror", (error) => unexpected.push(error.message))
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url())
+      if (url.origin === "http://127.0.0.1:1429") return route.continue()
+      unexpected.push("Unexpected external request")
+      return route.abort()
+    })
+    try {
+      await page.goto("/")
+      await use(page)
+      expect(unexpected).toEqual([])
+    } finally {
+      process.stdin.end()
+      expect(await finished).toBe(0)
+    }
+  },
+})
+
+export { expect }
+
+export const phrase = "synthetic testing phrase"
+export async function createVault(page: Page) {
+  await page.getByLabel("Passphrase", { exact: true }).fill(phrase)
+  await page.getByLabel("Confirm passphrase").fill(phrase)
+  await page.getByRole("button", { name: "Create vault" }).click()
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible()
+}
+
+export async function createProject(page: Page, name: string, aliases = "") {
+  await page.keyboard.press("Control+n")
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Project name").fill(name)
+  await dialog.getByLabel("Search aliases").fill(aliases)
+  await dialog.getByRole("button", { name: "Create project" }).click()
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
+}
+
+export async function importText(page: Page, title: string, text: string, privateItem = false) {
+  await page.keyboard.press("Control+i")
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("Title").fill(title)
+  await dialog.getByLabel("Conversation", { exact: true }).fill(text)
+  if (privateItem) await dialog.getByLabel(/Mark sensitive/).check()
+  await dialog.getByRole("button", { name: "Import", exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole("main").getByText(title, { exact: true })).toBeVisible()
+}
