@@ -1,0 +1,20 @@
+{
+  "name": "@mnemos-app/extension",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "description": "Manual, local-first conversation capture and context preview for Mnemos",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:browser": "npm run build && node tests/chromium.mjs",
+    "test:firefox": "npm run build && node tests/firefox.mjs",
+    "bench:browser": "npm run build && node scripts/benchmark.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}

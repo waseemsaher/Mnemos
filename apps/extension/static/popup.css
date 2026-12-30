@@ -1,0 +1,160 @@
+:root {
+  font: 14px/1.45 system-ui, sans-serif;
+  color: #20212b;
+  background: #fff;
+  --subtle: #565965;
+  --panel: #f4f5f9;
+  --line: #dadbe4;
+  --accent: #5846c8;
+  --highlight: #eeecff;
+  --on-accent: #fff;
+  --good: #10735a;
+  --warn: #9e3221;
+  --base: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color: #f6f7fa;
+    background: #1d1e24;
+    --subtle: #bbc0ce;
+    --panel: #292a32;
+    --line: #41434e;
+    --accent: #afa4ff;
+    --highlight: #302d49;
+    --on-accent: #19152e;
+    --good: #8bf3de;
+    --warn: #ffad96;
+    --base: #1d1e24;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { width: 388px; max-width: 100vw; margin: 0 auto; }
+main { padding: 18px 20px; }
+header, footer, .row, #warning, #selection, label.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header, footer { padding: 12px 20px; }
+header { border-bottom: 1px solid var(--line); }
+footer {
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--subtle);
+  justify-content: space-between;
+}
+strong { font-size: 17px; letter-spacing: -.035em; }
+#connection {
+  font-size: 12px;
+  font-weight: 600;
+  margin-inline-start: auto;
+  color: var(--subtle);
+}
+#connection::before {
+  content: "";
+  display: inline-block;
+  background: currentColor;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 2px 0;
+}
+#connection.connected { color: var(--good); }
+h1 { font-size: 22px; letter-spacing: -.04em; margin: 0 0 3px; }
+p { margin: 0; color: var(--subtle); font-size: 13px; }
+fieldset, form, #review, label {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+#workspace fieldset { gap: 15px; }
+label { font-size: 13px; font-weight: 600; gap: 5px; }
+.row > label, .row > input { flex: 1; }
+input, select, textarea, button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--base);
+  padding: 8px 10px;
+  min-width: 0;
+}
+input::placeholder, textarea::placeholder { color: var(--subtle); }
+input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+textarea { resize: vertical; min-height: 90px; max-height: 260px; }
+button {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 9px 14px;
+  border: 0;
+}
+button:disabled { cursor: default; opacity: .6; }
+button:not(:disabled):hover { filter: brightness(1.06); }
+button:not(:disabled):active { filter: brightness(.9); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.quiet {
+  color: var(--accent);
+  background: var(--highlight);
+  padding: 5px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+nav {
+  display: flex;
+  gap: 3px;
+  background: var(--panel);
+  padding: 3px;
+  border-radius: 10px;
+}
+nav button {
+  flex: 1;
+  background: transparent;
+  color: var(--subtle);
+  padding: 6px 4px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+nav button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--base);
+  box-shadow: 0 1px 4px #090b201c;
+}
+#notice, #warning, #selection {
+  padding: 9px 12px;
+  color: var(--accent);
+  background: var(--highlight);
+  border-radius: 9px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+#notice.error, #warning { color: var(--warn); background: var(--panel); }
+#preview-warning { color: var(--warn); }
+#warning, #selection { justify-content: space-between; }
+#selection { margin: 0; font-size: 13px; }
+#selection button { background: var(--base); }
+#selected, #target { overflow-wrap: anywhere; max-height: 50px; overflow: auto; }
+#target { font-weight: 600; font-size: 13px; }
+#results, #sources { margin: 0; padding: 0; list-style: none; overflow: auto; }
+#results { max-height: 216px; }
+#results:empty { display: none; }
+li { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+li h2 { font-size: 14px; margin: 0 0 3px; }
+li p { white-space: pre-wrap; }
+li small { font-size: 12px; color: var(--subtle); display: block; margin-bottom: 5px; }
+li button { margin-top: 8px; }
+summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+details, output { font-size: 12px; }
+#sources { max-height: 110px; }
+output { margin-inline-start: auto; color: var(--subtle); white-space: nowrap; }
+output.over { color: var(--warn); font-weight: 700; }

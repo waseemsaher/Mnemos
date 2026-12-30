@@ -57,3 +57,26 @@ jobs:
           tar -xzf scan.tgz gitleaks
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/gitleaks" git --redact
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/extension
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm audit
+      - run: npm test
+      - run: cargo build --locked -p mnemos-cli -p mnemos-native-messaging
+      - run: npx --no-install playwright-core install --with-deps chromium firefox
+      - run: npm run test:browser
+      - run: |
+          export FIREFOX="$(node -p "require('playwright-core').firefox.executablePath()")"
+          npm run test:firefox
