@@ -1,0 +1,16 @@
+.dev/
+.env*
+**/target/
+node_modules/
+**/dist/
+*.db*
+*.sqlite*
+*.vault*
+*.zip
+*.pem
+*.key
+*.p12
+*.jks
+.DS_Store
+*.log
+**/gen/schemas/
