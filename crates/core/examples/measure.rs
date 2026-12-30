@@ -78,6 +78,10 @@ fn main() -> Result<()> {
     let stats = v.execute(json!({"op":"stats"}))?;
     ensure!(stats["messages"] == n, "Mismatched message count");
     let idle = kib("VmRSS:");
+    let now = Instant::now();
+    let first = v.execute(json!({"op":"search","query":"waypoint0000000","limit":10}))?;
+    let first_search_us = now.elapsed().as_micros();
+    ensure!(first[0]["id"] == 1, "First query missed");
     let search = times(
         |i| {
             v.execute(json!({"op":"search","query":format!("waypoint{:07}",(i*3187)%n),"limit":10}))
@@ -96,11 +100,21 @@ fn main() -> Result<()> {
         |_| v.execute(json!({"op":"context","project":1,"budget":500})),
         100,
     )?;
+    let scoped = times(
+        |_| {
+            v.execute_as(
+                "browser",
+                json!({"op":"search","project":1,"query":"SQLite","limit":10}),
+            )
+        },
+        100,
+    )?;
     println!(
         "{}",
         json!({
             "messages":n,"import_ms":import_ms,"unlock_us":unlock_us,"jsonl_bytes":input.metadata()?.len(),
             "db_bytes":stats["bytes"],"rss_after_unlock_kib":idle,"peak_rss_kib":kib("VmHWM:"),
+            "first_search_us":first_search_us,"scoped_common_search_us":scoped,
             "unique_search_us":search,"sector_search_us":sector,"common_search_us":common,"context_us":context
         })
     );
