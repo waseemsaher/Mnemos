@@ -4,7 +4,7 @@
 
 use super::{
     Conversation, Entry, Format, MAX_CONVERSATION_BYTES, MAX_MESSAGE_BYTES, MAX_TOTAL_BYTES, MIB,
-    Message, open_file, parse_reader,
+    Message, is_protected, open_file, parse_reader, paths,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use sha2::{Digest, Sha256};
@@ -148,58 +148,52 @@ pub(super) fn provider(
     emit: &mut dyn FnMut(Conversation) -> Result<()>,
 ) -> Result<()> {
     let (mut zip, members) = inspect(input)?;
+    // Validate the complete set before emission. Lexical path order would
+    // otherwise place conversations-10.json ahead of conversations-2.json.
     let mut root = None;
+    let mut shards = BTreeMap::new();
     for (path, index) in &members {
         let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
-        if parent.contains('/') || is_protected(path) || !conversation_name(name) {
+        let Some(number) = conversation_number(name) else {
+            continue;
+        };
+        if parent.contains('/') || is_protected(path) {
             continue;
         }
         ensure!(
             *root.get_or_insert(parent) == parent,
             "Ambiguous conversation export folders"
         );
-        let file = zip
-            .by_index(*index)
-            .map_err(|_| anyhow!("Unreadable conversation export"))?;
-        parse_reader(format, "Imported", file, emit)?;
+        ensure!(
+            shards.insert((number.len(), number), *index).is_none(),
+            "Duplicate conversation shard number"
+        );
     }
-    ensure!(root.is_some(), "No conversations JSON in ZIP");
+    ensure!(!shards.is_empty(), "No conversations JSON in ZIP");
+    for index in shards.into_values() {
+        let file = zip
+            .by_index(index)
+            .map_err(|_| anyhow!("Unreadable conversation export"))?;
+        let size = file.size();
+        let mut input = file.take(size + 1);
+        parse_reader(format, "Imported", &mut input, emit)?;
+        ensure!(input.limit() == 1, "Conversation shard size mismatch");
+    }
     Ok(())
 }
 
-fn conversation_name(name: &str) -> bool {
-    let Some(suffix) = name
-        .strip_prefix("conversations")
-        .and_then(|name| name.strip_suffix(".json"))
-    else {
-        return false;
-    };
+// An empty suffix sorts first. Compare canonical digits without integer overflow.
+fn conversation_number(name: &str) -> Option<&str> {
+    let suffix = name.strip_prefix("conversations")?.strip_suffix(".json")?;
+    if suffix.is_empty() {
+        return Some("");
+    }
     let number = suffix.strip_prefix(['-', '_']).unwrap_or(suffix);
-    suffix.is_empty() || (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// Paths that always remain opaque, regardless of declared file type.
-pub fn is_protected(path: &str) -> bool {
-    let path = path.to_ascii_lowercase();
-    path.split(['/', '\\']).any(|part| part == "private")
-        || path.split('.').skip(1).any(|ext| {
-            matches!(
-                ext,
-                "enc"
-                    | "encrypted"
-                    | "gpg"
-                    | "pgp"
-                    | "age"
-                    | "kdbx"
-                    | "jks"
-                    | "key"
-                    | "keystore"
-                    | "p12"
-                    | "pfx"
-                    | "pem"
-                    | "pkcs12"
-            )
-        })
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let digits = number.trim_start_matches('0');
+    Some(if digits.is_empty() { "0" } else { digits })
 }
 
 struct Expected {
@@ -341,7 +335,7 @@ fn inventory(bytes: &[u8], prefix: &str, members: &Members) -> Result<HashMap<us
 /// Read a user-selected legacy migration ZIP. The callback must honor the
 /// protected flag and discard all emitted entries on any subsequent error.
 pub fn import_legacy(path: &Path, mut emit: impl FnMut(Entry) -> Result<()>) -> Result<()> {
-    let (mut zip, members) = inspect(BufReader::new(open_file(path)?))?;
+    let (mut zip, members) = inspect(BufReader::new(paths::open_transcript(path)?))?;
     let mut roots = members
         .keys()
         .filter_map(|path| path.strip_suffix("Inventory.csv"))

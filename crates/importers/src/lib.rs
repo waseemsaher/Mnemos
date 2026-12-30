@@ -46,12 +46,13 @@ pub enum Entry {
 mod archive;
 mod json;
 mod markdown;
+mod paths;
 mod providers;
 
-pub use archive::{CheckedZip, import_legacy, is_protected};
+pub use archive::{CheckedZip, import_legacy};
+pub use paths::{is_protected, open_file, protected_path};
 
 use anyhow::{Result, bail, ensure};
-use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Cursor, Read};
 use std::path::Path;
 
@@ -150,7 +151,7 @@ pub fn import_export(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("Imported");
-    let mut input = BufReader::new(open_file(path)?);
+    let mut input = BufReader::new(paths::open_transcript(path)?);
     let mut found = false;
     let mut conversation = |c| {
         found = true;
@@ -172,25 +173,6 @@ pub fn import_export(
     }
     ensure!(found, "No readable conversations");
     Ok(())
-}
-
-/// Open an explicit regular input up to 2 GiB. Apply a read limit as a file may grow.
-pub fn open_file(path: &Path) -> Result<File> {
-    ensure!(path.symlink_metadata()?.is_file(), "Select a regular file");
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    let file = options.open(path)?;
-    let meta = file.metadata()?;
-    ensure!(
-        meta.is_file() && meta.len() <= MAX_TOTAL_BYTES,
-        "Select a regular file up to 2 GiB"
-    );
-    Ok(file)
 }
 
 fn parse_reader(
@@ -239,16 +221,21 @@ fn parse_reader(
 /// Read one explicit regular file without accepting a link or special device.
 /// Reject truncation and growth to avoid importing a partial attachment.
 pub fn read_attachment(path: &Path) -> Result<Vec<u8>> {
-    let file = open_file(path)?;
+    read_attachment_limited(path, MAX_CONVERSATION_BYTES as u64)
+}
+
+/// Apply the caller's byte budget before allocating, capped at 128 MiB.
+pub fn read_attachment_limited(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
+    let mut file = open_file(path)?;
     let len = file.metadata()?.len();
     ensure!(
-        len <= MAX_CONVERSATION_BYTES as u64,
-        "Attachment exceeds 128 MiB"
+        len <= max_bytes.min(MAX_CONVERSATION_BYTES as u64),
+        "Attachment exceeds size limit"
     );
-    let mut bytes = Vec::with_capacity(len as usize);
-    file.take(len + 1).read_to_end(&mut bytes)?;
+    let mut bytes = vec![0; len as usize];
+    file.read_exact(&mut bytes)?;
     ensure!(
-        bytes.len() as u64 == len,
+        file.read(&mut [0])? == 0,
         "Attachment changed while reading"
     );
     Ok(bytes)

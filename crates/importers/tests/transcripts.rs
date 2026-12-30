@@ -171,3 +171,52 @@ fn link_input_is_rejected() {
     std::os::unix::fs::symlink(&source, &link).unwrap();
     assert!(import_export(&link, "txt", |_| Ok(())).is_err());
 }
+
+#[test]
+fn selected_chatgpt_branch_can_end_before_a_later_edit() {
+    let mut data: serde_json::Value = serde_json::from_slice(CHAT).unwrap();
+    data[0]["current_node"] = serde_json::json!("ask");
+    let parse_branch =
+        |doc: &serde_json::Value| parse("chatgpt", "", &serde_json::to_vec(doc).unwrap());
+    let chat = &parse_branch(&data).unwrap()[0];
+    assert_eq!(chat.messages.len(), 1);
+    assert_eq!(chat.messages[0].content, "ليه SQLite؟");
+    data[0]["current_node"] = serde_json::Value::Null;
+    assert!(parse_branch(&data).is_err());
+    let nodes = data[0]["mapping"].as_object_mut().unwrap();
+    nodes.remove("unused");
+    assert_eq!(parse_branch(&data).unwrap()[0].messages.len(), 2);
+    // A disconnected cycle can leave a single apparent leaf.
+    data[0]["mapping"]["orphan"] = serde_json::json!({"parent":"orphan"});
+    assert!(parse_branch(&data).is_err());
+}
+
+#[test]
+fn linked_claude_messages_need_an_unambiguous_branch_and_preserve_blocks() {
+    use serde_json::json;
+    let mut data = json!({
+        "name":"Choices","current_leaf_message_uuid":"chosen",
+        "chat_messages":[
+            {"uuid":"chosen","parent_message_uuid":"question","sender":"assistant","text":"fallback",
+                "content":[{"type":"text","text":"First"},{"type":"tool_use","text":"hidden"},{"type":"text","text":"ثانٍ"}]},
+            {"uuid":"older","parent_message_uuid":"question","sender":"assistant","text":"Discarded"},
+            {"uuid":"question","parent_message_uuid":"00000000-0000-4000-8000-000000000000","sender":"human","text":"Explain"}
+        ]
+    });
+    let parse_branch =
+        |doc: &serde_json::Value| parse("claude", "", &serde_json::to_vec(doc).unwrap());
+    let chat = &parse_branch(&data).unwrap()[0];
+    assert_eq!(chat.messages.len(), 2);
+    assert_eq!(chat.messages[0].content, "Explain");
+    assert_eq!(chat.messages[1].content, "First\nثانٍ");
+    data["current_leaf_message_uuid"] = json!(null);
+    assert!(parse_branch(&data).is_err());
+    data["chat_messages"].as_array_mut().unwrap().remove(1);
+    assert_eq!(parse_branch(&data).unwrap()[0].messages, chat.messages);
+    for invalid in [json!("unresolved"), json!("chosen")] {
+        data["chat_messages"][0]["parent_message_uuid"] = invalid;
+        assert!(parse_branch(&data).is_err());
+    }
+    data["chat_messages"][0]["uuid"] = json!("question");
+    assert!(parse_branch(&data).is_err());
+}

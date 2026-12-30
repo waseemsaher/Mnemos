@@ -18,6 +18,14 @@ target/debug/mnemos --vault demo.vault verify
 
 Use `--sensitive` on import to exclude all incoming text from context preparation. It remains searchable by the unlocked owner. Raw exports and files outside the vault still need your protection. Keep the original source until you verify the result. The import runs as one transaction. A late error, including a corrupt final ZIP member, rolls back changes.
 
+## File privacy
+
+Select **File** in the app or use `--format file` to store a protected original as an opaque attachment in an encrypted vault. The transcript readers refuse files under a `Private/` component or with recognized encrypted and signing extensions, including compound names such as `example.pem.txt`. A legacy ZIP may contain these protected entries. They remain opaque and are excluded from indexing.
+
+The file reader checks the selected path and the resolved parent before opening a regular file. It refuses common credential directories, including `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube` and system keychain folders, as well as known credential files and bare SSH identity names. This applies even to direct attachment reads. System temporary prefixes such as macOS `/private/var/` are allowed. A nested `Private/` folder still receives protection.
+
+File names cannot identify every secret. Do not select credentials or paste them as text. Review the package before import and keep your own originals.
+
 ## What each reader accepts
 
 | Format | Selection | Behavior |
@@ -51,11 +59,11 @@ Choose one layout per file. Do not mix independent conversations and standalone 
 
 ### Provider exports
 
-**ChatGPT.** Follow [OpenAI's export instructions](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data). Select the downloaded ZIP or one of the [conversation JSON files](https://help.openai.com/en/articles/9106926-transfer-exported-conversations-between-chatgpt-accounts). The adapter walks `mapping` backwards from `current_node` or from a single unambiguous leaf, then restores chronological order. It takes visible user and assistant strings from text and multimodal text parts, drops fractional seconds and skips alternatives, hidden messages, tool calls, image pointers and account metadata. Cycles and dangling references on the selected path fail the import.
+**ChatGPT.** Follow [OpenAI's export instructions](https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data). Select the downloaded ZIP or one of the [conversation JSON files](https://help.openai.com/en/articles/9106926-transfer-exported-conversations-between-chatgpt-accounts). The adapter walks `mapping` backwards from `current_node` or from a single unambiguous leaf, then restores chronological order. It takes visible user and assistant strings from text and multimodal text parts, drops fractional seconds and skips alternatives, hidden messages, tool calls, image pointers and account metadata. Cycles and dangling references on the selected path fail the import. If the export has no selection, all nodes must form one chain.
 
-**Claude.** Follow [Anthropic's export instructions](https://support.claude.com/en/articles/9450526-export-your-claude-data). Download each ZIP manually if your export contains multiple parts. Import each separately. The reader looks for `chat_messages`, maps human senders to `user`, reads text blocks or the older `text` field, and accepts RFC 3339 message timestamps. Tool and other non-text blocks are skipped. Links in a provider manifest are never followed.
+**Claude.** Follow [Anthropic's export instructions](https://support.claude.com/en/articles/9450526-export-your-claude-data). Download each ZIP manually if your export contains multiple parts. Import each separately. The reader looks for `chat_messages`, maps human senders to `user`, reads text blocks or the older `text` field, and accepts RFC 3339 message timestamps. Tool and other non-text blocks are skipped. Flat message arrays keep their given order. The experimental linked variant uses `uuid`, `parent_message_uuid` and an optional `current_leaf_message_uuid` to select a single chain. Several alternate replies without a selected branch make the import fail. This compatibility path is covered by synthetic examples. Links in a provider manifest are never followed.
 
-Both ZIP adapters read `conversations.json` and numeric variants such as `conversations-000.json` in the archive root or a single wrapper directory. Choose the provider explicitly. A transcript with no supported visible text is skipped. The operation fails when no readable conversations remain. Neither adapter imports binary uploads or assumes that an export contains a complete account history. The tested schemas use synthetic files. A change in a provider's format may require a reader update.
+Both ZIP adapters read `conversations.json` and numeric variants such as `conversations-000.json` in the archive root or a single wrapper directory. The unnumbered file comes first, followed by numbered files in numeric order. Each shard must be a complete JSON document. Conflicting wrapper directories and repeated shard numbers fail the import. Missing shard numbers cannot establish whether an export is complete. Choose the provider explicitly. A transcript with no supported visible text is skipped. The operation fails when no readable conversations remain. Neither adapter imports binary uploads or assumes that an export contains a complete account history. The tested schemas use synthetic files. A change in a provider's format may require a reader update.
 
 This is local file import only. There is no automated service access, scraping or account-to-account provider write. Review the applicable [OpenAI terms](https://openai.com/policies/terms-of-use/) and [Anthropic terms](https://www.anthropic.com/legal/consumer-terms) when choosing what to export and share.
 
@@ -95,7 +103,7 @@ target/debug/mnemos --vault demo.vault verify
 | File or total expanded ZIP | 2 GiB |
 | ZIP members and central directory | 10,000 members and 16 MiB |
 | Legacy inventory | 8 MiB, 128 columns |
-| Managed attachment | 128 MiB |
+| Managed attachment | 128 MiB or a smaller caller-supplied budget, checked before allocation |
 | Single encoded JSON record | 160 MiB including metadata |
 | Records in one JSON or JSONL input | 100,000 |
 | Conversation | 100,000 messages and 128 MiB of message text |

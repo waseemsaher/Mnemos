@@ -22,12 +22,18 @@ pub(super) fn conversation(
 ) -> Result<Option<Conversation>> {
     let (source, title, messages) = if format == Format::ChatGpt {
         let chat: Chat = decode(raw)?;
-        let messages = chat.active_branch()?;
+        let mut messages = Vec::new();
+        for raw in active_branch(&chat.mapping, chat.current_node.as_deref())? {
+            let item: ChatMessage = decode(raw)?;
+            if let Some(message) = item.visible()? {
+                messages.push(message);
+            }
+        }
         ("ChatGPT", chat.title, messages)
     } else {
         let chat: Claude = decode(raw)?;
         let mut messages = Vec::new();
-        for raw in chat.chat_messages {
+        for raw in chat.selected_messages()? {
             let item: ClaudeMessage = decode(raw)?;
             if let Some(message) = item.visible()? {
                 messages.push(message);
@@ -95,51 +101,44 @@ where
     de.deserialize_map(Nodes)
 }
 
-impl Chat<'_> {
-    /// Never mix alternatives after a user edits a message or regenerates a reply.
-    fn active_branch(&self) -> Result<Vec<Message>> {
-        if self.mapping.is_empty() && self.current_node.is_none() {
-            return Ok(Vec::new());
-        }
-        let current = if let Some(id) = self.current_node.as_deref() {
-            id
-        } else {
-            let parents: HashSet<&str> = self
-                .mapping
-                .values()
-                .filter_map(|n| n.parent.as_deref())
-                .collect();
-            let mut leaves = self
-                .mapping
-                .keys()
-                .filter(|k| !parents.contains(k.as_str()));
-            let leaf = leaves.next().context("Conversation has no valid leaf")?;
-            ensure!(
-                leaves.next().is_none(),
-                "Ambiguous ChatGPT conversation branch"
-            );
-            leaf
-        };
-        let mut cursor = Some(current);
-        let mut seen = HashSet::new();
-        let mut messages = vec![];
-        while let Some(id) = cursor {
-            ensure!(seen.insert(id), "Cyclic ChatGPT conversation");
-            let node = self
-                .mapping
-                .get(id)
-                .context("Broken ChatGPT conversation reference")?;
-            cursor = node.parent.as_deref();
-            if let Some(raw) = node.message {
-                let message: ChatMessage = decode(raw)?;
-                if let Some(message) = message.visible()? {
-                    messages.push(message);
-                }
-            }
-        }
-        messages.reverse();
-        Ok(messages)
+/// Follow a selected message's ancestors only. Without a selection the
+/// records must form one chain, including when hidden nodes carry no text.
+fn active_branch<'a>(
+    mapping: &HashMap<String, Node<'a>>,
+    selected: Option<&str>,
+) -> Result<Vec<&'a RawValue>> {
+    if mapping.is_empty() && selected.is_none() {
+        return Ok(Vec::new());
     }
+    let current = if let Some(id) = selected {
+        id
+    } else {
+        let parents: HashSet<&str> = mapping
+            .values()
+            .filter_map(|n| n.parent.as_deref())
+            .collect();
+        let mut leaves = mapping.keys().filter(|k| !parents.contains(k.as_str()));
+        let leaf = leaves.next().context("Conversation has no valid leaf")?;
+        ensure!(leaves.next().is_none(), "Ambiguous conversation branch");
+        leaf
+    };
+    let mut cursor = Some(current);
+    let mut seen = HashSet::new();
+    let mut messages = vec![];
+    while let Some(id) = cursor {
+        ensure!(seen.insert(id), "Cyclic conversation");
+        let node = mapping.get(id).context("Broken conversation reference")?;
+        cursor = node.parent.as_deref();
+        if let Some(raw) = node.message {
+            messages.push(raw);
+        }
+    }
+    ensure!(
+        selected.is_some() || seen.len() == mapping.len(),
+        "Disconnected conversation branch"
+    );
+    messages.reverse();
+    Ok(messages)
 }
 
 #[derive(Deserialize)]
@@ -219,8 +218,68 @@ impl ChatMessage<'_> {
 #[derive(Deserialize)]
 struct Claude<'a> {
     name: Option<String>,
+    current_leaf_message_uuid: Option<String>,
     #[serde(borrow, deserialize_with = "limited")]
     chat_messages: Vec<&'a RawValue>,
+}
+
+#[derive(Deserialize)]
+struct ClaudeLink {
+    uuid: Option<String>,
+    parent_message_uuid: Option<String>,
+}
+
+impl<'a> Claude<'a> {
+    fn selected_messages(&self) -> Result<Vec<&'a RawValue>> {
+        // Older arrays have no links. Only use IDs when relationships are
+        // supplied. A dangling link cannot silently turn into a flat import.
+        let mut linked = self.current_leaf_message_uuid.is_some();
+        let mut links = Vec::with_capacity(self.chat_messages.len());
+        for raw in &self.chat_messages {
+            let link: ClaudeLink = decode(raw)?;
+            ensure!(
+                link.uuid.as_ref().is_none_or(|s| s.len() <= 1024)
+                    && link
+                        .parent_message_uuid
+                        .as_ref()
+                        .is_none_or(|s| s.len() <= 1024),
+                "Oversized Claude message ID"
+            );
+            linked |= link.parent_message_uuid.is_some();
+            links.push(link);
+        }
+        if !linked {
+            return Ok(self.chat_messages.clone());
+        }
+        let mut mapping = HashMap::with_capacity(links.len());
+        for (link, raw) in links.into_iter().zip(&self.chat_messages) {
+            let id = link.uuid.context("Missing Claude message ID")?;
+            let parent = link.parent_message_uuid.filter(|s| {
+                !matches!(
+                    s.as_str(),
+                    "00000000-0000-0000-0000-000000000000" | "00000000-0000-4000-8000-000000000000"
+                )
+            });
+            ensure!(
+                !id.is_empty()
+                    && mapping
+                        .insert(
+                            id,
+                            Node {
+                                parent,
+                                message: Some(raw)
+                            }
+                        )
+                        .is_none(),
+                "Invalid Claude message links"
+            );
+        }
+        ensure!(
+            mapping.len() <= 1 || mapping.values().any(|n| n.parent.is_some()),
+            "Missing Claude conversation links"
+        );
+        active_branch(&mapping, self.current_leaf_message_uuid.as_deref())
+    }
 }
 
 #[derive(Deserialize)]

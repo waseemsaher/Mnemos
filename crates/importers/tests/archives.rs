@@ -288,3 +288,86 @@ fn corrupted_member_is_never_accepted_as_a_valid_export() {
     let file = saved(&bytes);
     assert!(import_export(file.path(), "claude", |_| Ok(())).is_err());
 }
+
+#[test]
+fn provider_shards_follow_numeric_order_and_validate_roots_before_emitting() {
+    for (format, fixture, field) in [
+        (
+            "chatgpt",
+            include_bytes!("fixtures/chatgpt.json").as_slice(),
+            "title",
+        ),
+        (
+            "claude",
+            include_bytes!("fixtures/claude.json").as_slice(),
+            "name",
+        ),
+    ] {
+        let bytes = archive(|z| {
+            for n in [10, 2, 0, 1] {
+                let mut value: serde_json::Value = serde_json::from_slice(fixture).unwrap();
+                value[0][field] = serde_json::json!(format!("Part {n}"));
+                add(
+                    z,
+                    &format!("Export/conversations-{n}.json"),
+                    &serde_json::to_vec(&value).unwrap(),
+                );
+            }
+            add(z, "Private/conversations-3.json", b"ignored");
+        });
+        let file = saved(&bytes);
+        let mut titles = vec![];
+        import_export(file.path(), format, |entry| {
+            let Entry::Conversation(c) = entry else {
+                panic!("unexpected file")
+            };
+            titles.push(c.title);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(titles, ["Part 0", "Part 1", "Part 2", "Part 10"]);
+        for other in ["conversations_001.json", "other/conversations-2.json"] {
+            let file = saved(&archive(|z| {
+                add(z, "conversations-1.json", fixture);
+                add(z, other, fixture);
+            }));
+            assert!(import_export(file.path(), format, |_| panic!("ambiguous chunk set")).is_err());
+        }
+    }
+}
+
+#[test]
+fn legacy_archive_keeps_signing_names_opaque() {
+    let bytes = archive(|z| {
+        let sample = b"inert synthetic bytes";
+        let hash = digest(sample);
+        root(
+            z,
+            "",
+            &format!(
+                "Path,SHA256\nOriginals/id_ed25519,{hash}\nOriginals/example.pem.txt,{hash}\n"
+            ),
+        );
+        add(z, "Originals/id_ed25519", sample);
+        add(z, "Originals/example.pem.txt", sample);
+        add(z, "Context/repeated.md", sample);
+    });
+    let file = saved(&bytes);
+    let mut count = 0;
+    import_legacy(file.path(), |entry| {
+        if let Entry::File {
+            path, protected, ..
+        } = entry
+        {
+            if path.starts_with("Originals/") || path.starts_with("Context/") {
+                assert!(protected);
+                count += 1;
+            }
+        } else {
+            panic!("opaque content must not become a transcript")
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(count, 3);
+}
