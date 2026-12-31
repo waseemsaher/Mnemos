@@ -70,7 +70,7 @@ test('per-browser registration is restricted and never overwrites existing conte
   const host = join(home, 'test-host')
   writeFileSync(host, '', { mode: 0o700 })
   const register = (browser, command = host) =>
-    execFileSync(process.execPath, ['scripts/register.mjs', browser, command], { env, stdio: 'pipe' })
+    execFileSync(process.execPath, ['scripts/register.mjs', browser, command], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   try {
     assert.throws(() => register('../other'))
     for (const [target, base] of [

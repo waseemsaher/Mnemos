@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowRight,
   Brain,
+  Cpu,
   Check,
   Database,
   FilePlus2,
@@ -581,7 +582,7 @@ function Confirm({
 }
 
 function Palette() {
-  const { t, show, go, lock, projects } = useWorkspace()
+  const { t, show, go, lock, projects, session } = useWorkspace()
   const [query, setQuery] = useState("")
   const [index, setIndex] = useState(0)
   const term = query.trim()
@@ -597,6 +598,8 @@ function Palette() {
     [LockKeyhole, t("Lock", "قفل"), lock],
     [Database, t("Overview", "نظرة عامة"), () => go({ view: "overview" })],
   ]
+  if (session.local_ai)
+    actions.push([Cpu, t("Local AI", "الذكاء المحلي"), () => go({ view: "local_ai" })])
   for (const p of projects)
     actions.push([Folder, p.name, () => go({ view: "projects", project: p.id })])
   const results = actions

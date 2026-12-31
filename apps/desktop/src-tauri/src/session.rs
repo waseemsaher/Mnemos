@@ -23,6 +23,7 @@ pub struct SessionInfo {
     pub id: u64,
     pub name: String,
     pub incognito: bool,
+    pub local_ai: bool,
 }
 
 #[derive(Serialize)]
@@ -33,6 +34,8 @@ pub struct PendingInfo {
 
 struct Session {
     info: SessionInfo,
+    #[cfg(feature = "local-ai")]
+    mode: crate::local_ai::Mode,
     // Only the operation worker locks this handle. The idle timer must never
     // wait for a SQL transaction, an import or a disk write to finish.
     vault: Arc<Mutex<Vault>>,
@@ -128,9 +131,12 @@ impl Hub {
             id: selection,
             name: choice.display_name(),
             incognito,
+            local_ai: !incognito && cfg!(feature = "local-ai"),
         };
         state.active = Some(Session {
             info: info.clone(),
+            #[cfg(feature = "local-ai")]
+            mode: crate::local_ai::Mode::Lightweight,
             vault: Arc::new(Mutex::new(vault)),
             deadline: Instant::now() + timeout,
             timeout,
@@ -146,6 +152,23 @@ impl Hub {
             return Err("locked");
         }
         Ok(session)
+    }
+
+    #[cfg(feature = "local-ai")]
+    pub fn computing(
+        &self,
+        id: u64,
+        new_mode: Option<crate::local_ai::Mode>,
+    ) -> Reply<crate::local_ai::Mode> {
+        let mut state = self.state()?;
+        if !Self::current(&state, id)?.info.local_ai {
+            return Err("disabled");
+        }
+        let session = state.active.as_mut().ok_or("locked")?;
+        if let Some(mode) = new_mode {
+            session.mode = mode;
+        }
+        Ok(session.mode)
     }
 
     pub fn with_session<T>(

@@ -2,17 +2,19 @@ import { execFileSync, spawn } from "node:child_process"
 import { createInterface } from "node:readline"
 import { test as base, expect, type Page } from "@playwright/test"
 
-let executable: string
-
 // Obtain the test executable from Cargo instead of guessing hashed target paths.
-base.beforeAll(async () => {
-  base.setTimeout(900_000)
-  const build = execFileSync("cargo", ["test", "--locked", "--no-run", "--message-format=json"], {
-    cwd: "src-tauri",
-    encoding: "utf8",
-    maxBuffer: 32 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "inherit"],
-  })
+function buildBridge(localAI: boolean) {
+  const features = localAI ? ["--features", "local-ai"] : []
+  const build = execFileSync(
+    "cargo",
+    ["test", "--locked", "--no-run", "--message-format=json", ...features],
+    {
+      cwd: "src-tauri",
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  )
   const binary = build
     .trim()
     .split("\n")
@@ -26,13 +28,20 @@ base.beforeAll(async () => {
     )
     .find((item) => item.reason === "compiler-artifact" && item.executable && item.profile?.test)
   if (!binary?.executable) throw Error("Test executable unavailable")
-  executable = binary.executable
-})
+  return binary.executable
+}
 
 type Response = { Ok: unknown } | { Err: string }
 
-export const test = base.extend<{ app: Page }>({
-  app: async ({ page }, use) => {
+export const test = base.extend<{ app: Page }, { localAI: boolean; executable: string }>({
+  localAI: [false, { scope: "worker", option: true }],
+  executable: [
+    async ({ localAI }, use) => {
+      await use(buildBridge(localAI))
+    },
+    { scope: "worker", timeout: 900_000 },
+  ],
+  app: async ({ page, executable }, use) => {
     const process = spawn(executable, ["browser_bridge", "--ignored", "--nocapture"], {
       stdio: ["pipe", "pipe", "inherit"],
     })
@@ -64,7 +73,7 @@ export const test = base.extend<{ app: Page }>({
       Object.assign(window, {
         __TAURI_INTERNALS__: {
           async invoke(cmd: string, args: object = {}) {
-            // Only native file dialogs and the window event listener are substituted.
+            // File dialogs and event listeners are isolated. Feature tests also replace hardware and runtime calls in Rust.
             if (cmd.startsWith("plugin:event|")) return 1
             const reply = await bridge.testHost(cmd, args)
             if ("Err" in reply) throw reply.Err
@@ -81,10 +90,16 @@ export const test = base.extend<{ app: Page }>({
     })
     const unexpected: string[] = []
     page.on("pageerror", (error) => unexpected.push(error.message))
-    await page.route("**/*", (route) => {
+    // Resolve only the bundled application. No port, dev server, arbitrary file
+    // lookup or outbound requests are needed to exercise the native bridge.
+    await page.context().route("**/*", (route) => {
       const url = new URL(route.request().url())
-      if (url.origin === "http://127.0.0.1:1429") return route.continue()
-      unexpected.push("Unexpected external request")
+      if (url.origin === "https://mnemos.test" && route.request().method() === "GET") {
+        if (url.pathname === "/") return route.fulfill({ path: "dist/index.html" })
+        if (/^\/assets\/[a-zA-Z0-9_-]+\.(js|css|woff2)$/.test(url.pathname))
+          return route.fulfill({ path: "dist" + url.pathname })
+      }
+      unexpected.push("Unexpected request outside the desktop bundle")
       return route.abort()
     })
     try {

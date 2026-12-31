@@ -2,6 +2,7 @@ import { test, expect, createVault, createProject, importText, phrase } from "./
 
 test("create, search, protect, back up, restore and forget in a fresh vault", async ({ app }) => {
   await createVault(app)
+  await expect(app.getByRole("button", { name: "Local AI", exact: true })).toHaveCount(0)
   await createProject(app, "Atlas", "مدار")
   await importText(
     app,
@@ -32,10 +33,12 @@ test("create, search, protect, back up, restore and forget in a fresh vault", as
   await app.getByRole("button", { name: "Restore", exact: true }).click()
   await app.getByLabel("Passphrase", { exact: true }).fill(phrase)
   await app.getByRole("button", { name: "Restore and unlock" }).click()
-  await expect(app.getByText("recovered.vault")).toBeVisible()
+  await expect(app.locator(".vault-title").getByText("recovered.vault")).toBeVisible()
   await app.getByText("Decision", { exact: true }).click()
   await app.getByRole("button", { name: "Forget conversation" }).click()
   await app.getByRole("dialog").getByRole("button", { name: "Forget conversation" }).click()
+  await expect(app.getByRole("dialog")).toHaveCount(0)
+  await expect(app.getByText("Separate", { exact: true })).toBeVisible()
   await expect(app.getByText("Decision", { exact: true })).toHaveCount(0)
   await app.keyboard.press("/")
   await app.getByLabel("Search vault").fill("SQLite")

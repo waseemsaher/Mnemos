@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   Archive,
   Brain,
@@ -6,6 +6,7 @@ import {
   ChevronsRight,
   CircleAlert,
   Command,
+  Cpu,
   EyeOff,
   Files,
   FolderKanban,
@@ -23,7 +24,7 @@ import {
 } from "lucide-react"
 import Mark from "./Mark.svg"
 import { WorkspaceContext, translator, useRead } from "./state"
-import type { Modal, Page, Preferences, Profile, Session } from "./model"
+import type { Computing, Modal, Page, Preferences, Profile, Session } from "./model"
 import { Load, ProjectLabel } from "./ui"
 import { Dialogs } from "./Dialogs"
 import { Overview, Projects } from "./Overview"
@@ -32,6 +33,8 @@ import { Memories, MemoryDetail } from "./Memory"
 import { ContextBuilder } from "./Context"
 import { Backups, Settings } from "./Settings"
 import { Privacy, profileName } from "./Privacy"
+
+const LocalAI = lazy(() => import("./LocalAI"))
 
 type Props = {
   session: Session
@@ -63,6 +66,12 @@ function Content({ page }: { page: Page }) {
       )
     case "context":
       return <ContextBuilder project={page.project} conversation={page.conversation} />
+    case "local_ai":
+      return (
+        <Suspense fallback={<Load pending={true} error={undefined} />}>
+          <LocalAI />
+        </Suspense>
+      )
     case "backups":
       return <Backups />
     case "privacy":
@@ -75,6 +84,7 @@ function Content({ page }: { page: Page }) {
 export function Workspace({ session, prefs, change, lock }: Props) {
   const { id, incognito } = session
   const t = translator(prefs.language)
+  const [computing, configure] = useState<Computing>("lightweight")
   const [page, setPage] = useState<Page>({ view: "overview" })
   const [revision, setRevision] = useState(0)
   const [collapsed, setCollapsed] = useState(false)
@@ -117,7 +127,9 @@ export function Workspace({ session, prefs, change, lock }: Props) {
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  useEffect(() => {
+  // Switch listeners synchronously when a modal closes. The next keystroke
+  // should operate on the newly visible workspace, even before paint.
+  useLayoutEffect(() => {
     function shortcuts(event: KeyboardEvent) {
       if (event.isComposing || event.altKey) return
       const modifier = event.ctrlKey || event.metaKey
@@ -163,6 +175,7 @@ export function Workspace({ session, prefs, change, lock }: Props) {
     [{ view: "files" }, Files, t("Files", "الملفات")],
     [{ view: "context" }, Layers3, t("Context builder", "إعداد السياق")],
   ]
+  if (session.local_ai) top.push([{ view: "local_ai" }, Cpu, t("Local AI", "الذكاء المحلي")])
   const bottom: Route[] = [
     [{ view: "backups" }, Archive, t("Backups", "النسخ الاحتياطية")],
     [{ view: "privacy" }, ShieldCheck, t("Privacy", "الخصوصية")],
@@ -205,6 +218,8 @@ export function Workspace({ session, prefs, change, lock }: Props) {
         refresh,
         lock,
         notify,
+        computing,
+        configure,
         copyAllowed,
         allowCopy,
       }}

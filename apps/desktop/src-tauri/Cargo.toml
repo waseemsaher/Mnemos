@@ -8,6 +8,10 @@ license = "Apache-2.0"
 edition = "2024"
 publish = false
 
+[features]
+default = []
+local-ai = ["dep:mnemos-providers"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -19,6 +23,7 @@ tauri-plugin-dialog = "2"
 zeroize = "1"
 
 mnemos-core = { path = "../../../crates/core" }
+mnemos-providers = { path = "../../../crates/providers", optional = true }
 tempfile = "3"
 
 [profile.release]

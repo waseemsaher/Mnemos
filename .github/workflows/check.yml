@@ -51,7 +51,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/cargo-deny" check
           cd apps/desktop/src-tauri
-          "$RUNNER_TEMP/cargo-deny" check advisories licenses sources
+          "$RUNNER_TEMP/cargo-deny" --all-features check advisories licenses sources
       - name: Scan Git history
         run: |
           cd "$RUNNER_TEMP"
@@ -114,6 +114,8 @@ jobs:
           cargo +stable fmt --package mnemos-desktop --check
           cargo +stable clippy --workspace --all-targets --locked -- -D warnings
           cargo +stable test --workspace --locked
+          cargo +stable clippy --workspace --all-targets --locked --features local-ai -- -D warnings
+          cargo +stable test --workspace --locked --features local-ai
       - run: npx --no-install playwright install --with-deps chromium
       - name: Exercise desktop workflows with the native test bridge
         run: |

@@ -38,6 +38,26 @@ export function transfer<Key extends keyof Transfers>(
 // Never show arbitrary error details from databases, native dialogs or documents.
 export function explain(error: unknown, t: Translate) {
   switch (error) {
+    case "disabled":
+      return t(
+        "This tool is unavailable in the current session or computing mode.",
+        "هذه الأداة غير متاحة في الجلسة الحالية أو وضع المعالجة المحدد.",
+      )
+    case "model":
+      return t(
+        "Use an installed local model in name:tag format. Remote names and paths are unsupported.",
+        "استخدم نموذجًا محليًا مثبّتًا بصيغة name:tag. لا تُقبل الأسماء البعيدة أو المسارات.",
+      )
+    case "scope":
+      return t(
+        "Couldn’t prepare a request. Check project access, eligible text and input limits.",
+        "تعذّر إعداد الطلب. تحقّق من أذونات المشروع والنص المؤهل وحدود الإدخال.",
+      )
+    case "stale":
+      return t(
+        "Approval no longer matches. Check current permissions and prepare a new preview.",
+        "لم تَعُد الموافقة مطابقة. تحقّق من الأذونات الحالية وأعد المعاينة.",
+      )
     case "length":
       return t(
         "Use a passphrase of 12–1,024 UTF-8 bytes.",

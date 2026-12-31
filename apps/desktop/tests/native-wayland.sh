@@ -2,9 +2,10 @@
 # Optional native integration check. Only virtual input on a private Wayland socket.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-desktop="$here/src-tauri/target/release/mnemos-desktop"
-cli="$here/../../target/debug/mnemos"
+desktop="${MNEMOS_DESKTOP:-$here/src-tauri/target/release/mnemos-desktop}"
+cli="${MNEMOS_CLI:-$here/../../target/debug/mnemos}"
 for binary in "$desktop" "$cli"; do
+  [[ "$binary" = /* ]] || { echo "Pass absolute paths for MNEMOS_DESKTOP and MNEMOS_CLI" >&2; exit 1; }
   [[ -x "$binary" ]] || { echo "Build $binary before this check" >&2; exit 1; }
 done
 for command in dbus-run-session sway wtype; do
@@ -62,17 +63,17 @@ export WAYLAND_DISPLAY
 app=$!
 wtype -k Shift_L -s 45000 &
 keyboard=$!
-sleep 2
+sleep 5
 kill -0 "$app"
 
 phrase="synthetic integration $RANDOM"
 wtype -s 150 -d 20 "$phrase" -k Tab -s 180 "$phrase" -s 180 -k Return
-sleep 1.5
+sleep 3
 wtype -s 150 -M ctrl -k n -m ctrl -s 400 Atlas -s 150 -k Return
-sleep 1
+sleep 2
 wtype -s 150 -M ctrl -k i -m ctrl -s 450 -d 40 -k Tab 'Architecture notes' -k Tab Lab \
   -k Tab 'SQLite works offline.' -k Tab -k Tab -k Tab -s 150 -k Return
-sleep 1
+sleep 2
 wtype -s 150 '/' -s 250 'SQLite' -s 800 -M ctrl -k l -m ctrl
 sleep .5
 kill -0 "$app"

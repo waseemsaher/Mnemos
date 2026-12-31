@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod access;
+#[cfg(feature = "local-ai")]
+mod local_ai;
 mod preferences;
 #[cfg(test)]
 mod renderer_test;
@@ -231,6 +233,39 @@ async fn transfer(
     .await
 }
 
+#[tauri::command]
+async fn local(
+    window: WebviewWindow,
+    hub: State<'_, Arc<Hub>>,
+    id: u64,
+    request: Value,
+) -> Reply<Value> {
+    #[cfg(feature = "local-ai")]
+    {
+        use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+        let hub = hub.inner().clone();
+        worker(move || {
+            local_ai::dispatch(&hub, id, request, |confirmation| {
+                let (message, yes, no) = confirmation.labels();
+                window
+                    .dialog()
+                    .message(message)
+                    .parent(&window)
+                    .title("Mnemos · Ollama")
+                    .kind(MessageDialogKind::Warning)
+                    .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
+                    .blocking_show()
+            })
+        })
+        .await
+    }
+    #[cfg(not(feature = "local-ai"))]
+    {
+        let _ = (window, hub, id, request);
+        Err("disabled")
+    }
+}
+
 fn main() {
     let hub = Arc::new(Hub::default());
     tauri::Builder::default()
@@ -256,6 +291,7 @@ fn main() {
             operate,
             transfer,
             save_preferences,
+            local,
         ])
         .run(tauri::generate_context!())
         .expect("Unable to open the Mnemos window");

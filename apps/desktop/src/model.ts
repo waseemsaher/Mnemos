@@ -17,7 +17,8 @@ export const defaults: Preferences = {
 
 export type Choice = "new_default" | "open_default" | "new" | "open" | "restore" | "incognito"
 export type Pending = { id: number; name: string }
-export type Session = Pending & { incognito: boolean }
+export type Session = Pending & { incognito: boolean; local_ai: boolean }
+export type Computing = "lightweight" | "hybrid" | "full"
 export type Start = { default_exists: boolean; preferences: Preferences }
 export type Profile = "standard" | "local_only" | "private_cloud"
 export type Access = "deny" | "ask" | "read" | "write"
@@ -234,7 +235,7 @@ export type Transfers = {
 }
 
 export type Page =
-  | { view: "overview" | "privacy" | "settings" | "backups" }
+  | { view: "overview" | "privacy" | "settings" | "backups" | "local_ai" }
   | { view: "projects" | "conversations" | "files"; project?: number }
   | { view: "memories"; project?: number }
   | { view: "memory"; id: number }

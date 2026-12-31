@@ -1,6 +1,16 @@
 import { createContext, useContext, useEffect, useState } from "react"
 import { operate } from "./ipc"
-import type { Modal, Page, Preferences, Project, Queries, Session, Stats, Translate } from "./model"
+import type {
+  Computing,
+  Modal,
+  Page,
+  Preferences,
+  Project,
+  Queries,
+  Session,
+  Stats,
+  Translate,
+} from "./model"
 
 type SessionState = {
   session: Session
@@ -10,6 +20,8 @@ type SessionState = {
   revision: number
   t: Translate
   prefs: Preferences
+  computing: Computing
+  configure: (mode: Computing) => void
   copyAllowed: boolean
   allowCopy: (v: boolean) => void
   settings: (p: Preferences) => Promise<void>

@@ -40,7 +40,7 @@ Open **Context builder**, choose a project, optionally enter focus keywords and 
 
 Sensitive records remain searchable by the owner. The builder omits restricted material, including expired, suggested, inferred and outdated notes. Review all excerpts for secrets and instructions from untrusted content. Restrictions on a source also affect linked memories. Forgetting the source removes its linked memories and history. Backups, previously prepared copies and provider data are separate.
 
-The in-app copy action starts disabled. To share a reviewed draft, choose **Allow manual sharing** for this session, check the destination and use **Copy context**. Destination and account labels are reminders. They cannot verify the receiving app. The clipboard may be visible to other programs. If the operating system blocks clipboard access, copy the selected preview manually. The app does not submit messages, inject prompts or contact providers. Before a copy, the app rechecks the current privacy profile and regenerates the original excerpts. Changes to the profile, source text or references invalidate the preview. Desktop copy permission is separate from scoped integration permissions.
+The in-app copy action starts disabled. To share a reviewed draft, choose **Allow manual sharing** for this session, check the destination and use **Copy context**. Destination and account labels are reminders. They cannot verify the receiving app. The clipboard may be visible to other programs. If the operating system blocks clipboard access, copy the selected preview manually. The copy action does not submit messages, inject prompts or contact providers. Before a copy, the app rechecks the current privacy profile and regenerates the original excerpts. Changes to the profile, source text or references invalidate the preview. Desktop copy permission is separate from scoped integration permissions.
 
 ### Backups and portable packages
 
@@ -74,6 +74,33 @@ Select a project and an integration. The browser defaults to eligible reads and 
 
 Use **Retrieval exclusions** to exclude a category, individual conversation, indexed file or memory for the chosen integration. Removing an exclusion leaves the other rules in force. Permissions restrict integration requests. The owner can still inspect and search their data. Changes affect future retrieval and cannot recall previously shared data. Use **Refresh** after editing policies with another local application.
 
+## Optional local AI
+
+The default build leaves the provider library out. To include the experimental Ollama tools, run the following commands from `apps/desktop` after installing the build dependencies above.
+
+```sh
+npm run tauri build -- --features local-ai --no-bundle
+./src-tauri/target/release/mnemos-desktop
+```
+
+**Local AI** appears only in an unlocked persistent vault with the feature enabled. Every session starts in Lightweight mode. Locking clears the computing selection and the app's temporary results. The privacy profile and project permissions remain separate from the computing mode.
+
+| Computing mode | Available features |
+| --- | --- |
+| Lightweight | Local search and context preparation. No model operations. |
+| Hybrid | Adds optional local embedding search over up to 16 eligible recent or matching excerpts. Choose keyword plus vector ranking or semantic ranking. |
+| Full local AI | Also supports a summary or a question about the selected project's context. |
+
+![Optional local AI controls for a fictional hiking project](local-ai.png)
+
+1. Optionally use **Check hardware** for local OS, CPU, memory and free space on the default application volume. GPU discovery and looking for executable names on PATH each require a separate checkbox. Reading driver information can wake a GPU. A recommendation never changes the setting or installs a model.
+2. Choose a mode, project and task. Review the [local runtime requirements](../providers/README.md). Configure a trusted Ollama process with cloud features disabled. Supply the explicit `name:tag` of an installed local model appropriate for the task. Check its license, size, source and memory needs with its distributor. Mnemos cannot install or download the model.
+3. Choose **Preview request**. Review the selected model, readable text, sources and destination. [See a request preview with a fictional model and synthetic project.](local-review.png) **Show JSON request** displays the compact POST body. The preview makes no model requests. Check the project's Local AI permission under **Privacy** if eligible records are unavailable.
+4. To proceed, check the review box and choose **Continue to confirmation**. Match the review code and endpoint in the native dialog. Cancel if either is unexpected. Confirming authorizes one request sequence to the fixed local address `http://127.0.0.1:11434`. Mnemos checks `GET /api/status` and `GET /api/tags` before submitting the reviewed input to `POST /api/generate` or `POST /api/embed`. An expired session, changed plan or revoked permission invalidates approval.
+5. Inspect the output as untrusted text and check it against its sources. If the service is unavailable or fails validation, the app can show deterministic local excerpts or matches. There is no cloud fallback. Ordinary search and file management remain independent of Ollama.
+
+A local process may log or forward information independently. Only proceed if you trust the software listening on this port. Locking cannot recall bytes already sent.
+
 ## Controls and privacy
 
 | Shortcut | Action |
@@ -98,7 +125,7 @@ Use **Retrieval exclusions** to exclude a category, individual conversation, ind
 
 The Linux preview ran on an Arch-based x86-64 host with WebKitGTK 2.54.3, isolated software-rendered Sway/Wayland, Rust 1.101.0, Node 26.15.0 and Chromium 159. Screenshots show the running Tauri application with fictional projects.
 
-Run these checks from `apps/desktop` after installing dependencies. Playwright uses `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, system Chromium at `/usr/bin/chromium` or a Playwright-installed Chromium. If needed, install its test browser explicitly with `npx playwright install chromium`.
+Run these checks from `apps/desktop` after installing dependencies. Playwright uses `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, system Chromium at `/usr/bin/chromium` or a Playwright-installed Chromium. If needed, install its test browser explicitly with `npx playwright install chromium`. To use Playwright's Firefox instead, set `PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH` to its matching executable. The test fixture serves the compiled renderer directly from the build directory, without opening a port. It rejects requests outside the bundled application.
 
 ```sh
 npm run check
@@ -106,14 +133,16 @@ npm run build
 (cd src-tauri && cargo fmt --package mnemos-desktop --check)
 (cd src-tauri && cargo clippy --workspace --all-targets --locked -- -D warnings)
 (cd src-tauri && cargo test --workspace --locked)
+(cd src-tauri && cargo clippy --workspace --all-targets --locked --features local-ai -- -D warnings)
+(cd src-tauri && cargo test --workspace --locked --features local-ai)
 npm test
-(cd src-tauri && cargo deny check)
+(cd src-tauri && cargo deny --all-features check)
 npm audit
 ```
 
-- Ten native Rust tests passed. They cover operation and path restrictions, cancellation, preferences, stale sessions, expiry during active work, incognito limits, permission commands and wrong passphrases. An additional ignored Rust entry point runs only through Playwright.
-- Twelve Playwright workflows passed using the compiled React renderer and real Rust core over a test-only stdio bridge. The bridge substitutes isolated paths for file pickers. Coverage includes recovery, English and Arabic search, account boundaries, memory revisions, files, incognito, portable packages, reconstruction, grants, exclusions, stale clipboard reviews, keyboard navigation, RTL layout and automated axe checks. The clipboard tests capture the explicit write inside the test page without touching the system clipboard. This is partial accessibility coverage.
-- The separate native Tauri check below created a vault, project and searchable conversation with virtual keyboard input, then independently verified the result with the CLI. An additional isolated native run exercised GTK backup and restore dialogs and verified the restored database with the CLI. A synthetic clipboard transfer succeeded on the private Wayland display. A one-minute idle setting returned the release build to its lock screen during a separate native test. Native package picker combinations, all assistive technologies, real Hyprland, Windows, macOS, signed installers and startup performance remain unverified. System tray support and automatic capture are outside this preview.
+- The default host passed ten Rust tests. The host with `local-ai` passed fourteen, including confirmation, revocation and lock races with a test provider. They cover operation and path restrictions, cancellation, preferences, stale sessions, expiry during active work, incognito limits, permission commands and wrong passphrases. An additional ignored Rust entry point runs only through Playwright.
+- Sixteen Playwright workflows passed using the compiled React renderer and real Rust core over a test-only stdio bridge. The bridge substitutes isolated paths for file pickers. Twelve workflows use the default host. Four exercise optional local AI with synthetic hardware, native confirmation decisions and in-process provider responses. No live model is involved. Coverage includes recovery, English and Arabic search, account boundaries, memory revisions, files, incognito, portable packages, reconstruction, grants, exclusions, stale clipboard reviews, keyboard navigation, RTL layout and automated axe checks. The clipboard tests capture the explicit write inside the test page without touching the system clipboard. This is partial accessibility coverage.
+- The separate native Tauri check below created a vault, project and searchable conversation with virtual keyboard input, then independently verified the result with the CLI. An additional isolated native run exercised GTK backup and restore dialogs and verified the restored database with the CLI. A synthetic clipboard transfer succeeded on the private Wayland display. A separate trace of a native feature build from launch through a synthetic request preview recorded zero IPv4 or IPv6 connect attempts. This observation covers only that interaction. A one-minute idle setting returned the release build to its lock screen during a separate native test. Real model execution, provider-side retention, GPU detection, native package picker combinations, assistive technologies, Hyprland, Windows, macOS, signed installers and startup performance remain unverified. System tray support and automatic capture are outside this preview.
 
 To run the native check on Linux, build the release executable above and install Sway, D-Bus and wtype in the test environment. The script runs in a fresh temporary home with a dedicated headless compositor. It uses timed keystrokes and may require longer waits on slow machines.
 
@@ -121,3 +150,5 @@ To run the native check on Linux, build the release executable above and install
 (cd ../.. && cargo build --locked -p mnemos-cli)
 bash tests/native-wayland.sh
 ```
+
+To test installed executables, set `MNEMOS_DESKTOP` and `MNEMOS_CLI` to their absolute paths before running the script. Unset variables use the build locations above.

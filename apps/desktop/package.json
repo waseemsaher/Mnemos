@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
-    "test": "playwright test",
+    "test": "npm run build && playwright test",
     "check": "tsc --noEmit",
     "format": "prettier --write src tests *.ts"
   },

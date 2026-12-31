@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react"
-import { bytes, date } from "./format"
+import { bytes, date, modeName } from "./format"
 import { explain, operate, transfer } from "./ipc"
 import type { Preferences } from "./model"
 import { useWorkspace } from "./state"
@@ -58,7 +58,7 @@ export function Row({
 }
 
 export function Settings() {
-  const { session, prefs, settings, t, notify, go } = useWorkspace()
+  const { session, prefs, settings, t, notify, go, computing } = useWorkspace()
   const [busy, setBusy] = useState(false)
   async function update(values: Partial<Preferences>) {
     setBusy(true)
@@ -150,12 +150,20 @@ export function Settings() {
         </Card>
         <Card title={t("Computing and storage", "المعالجة والتخزين")} icon={Database}>
           <Row
-            title={t("Lightweight mode", "الوضع الخفيف")}
+            title={
+              session.local_ai ? modeName(computing, t) : t("Lightweight mode", "الوضع الخفيف")
+            }
             detail={t(
               "Local full-text search and context excerpts work without a model or API key.",
               "يعمل البحث النصي ومقتطفات السياق محليًا دون نموذج أو مفتاح API.",
             )}
-          />
+          >
+            {session.local_ai && (
+              <button className="btn" onClick={() => go({ view: "local_ai" })}>
+                {t("Local AI options", "خيارات الذكاء المحلي")}
+              </button>
+            )}
+          </Row>
           <Row
             title={t("Storage", "التخزين")}
             detail={

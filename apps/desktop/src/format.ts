@@ -1,4 +1,4 @@
-import type { Translate } from "./model"
+import type { Computing, Translate } from "./model"
 
 export function tokens(text: string) {
   return Math.ceil(new TextEncoder().encode(text).length / 3)
@@ -70,4 +70,12 @@ export function sourceName(source: string, t: Translate) {
     default:
       return source
   }
+}
+
+export function modeName(mode: Computing, t: Translate) {
+  return {
+    lightweight: t("Lightweight", "خفيف"),
+    hybrid: t("Hybrid", "هجين"),
+    full: t("Full local AI", "ذكاء محلي كامل"),
+  }[mode]
 }

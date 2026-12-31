@@ -80,6 +80,10 @@ fn run(hub: &Hub, dir: &Path, input: Value) -> Reply<Value> {
                 vault.execute(request).map_err(|_| "transfer")
             })
         }
+        #[cfg(feature = "local-ai")]
+        Some("local") => local_ai::dispatch(hub, id, args["request"].clone(), |review| {
+            review.model != "demo:decline"
+        }),
         Some("activity") => {
             hub.activity(id, args["minutes"].as_u64().ok_or("invalid")? as u8)?;
             Ok(Value::Null)
