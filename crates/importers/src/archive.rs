@@ -99,6 +99,12 @@ fn inspect(mut input: BufReader<File>) -> Result<(Archive, Members)> {
             &name
         };
         check_path(path)?;
+        // Inspect the complete directory before reading any member payload.
+        // A credential store must never enter the inventory or the local vault.
+        ensure!(
+            !paths::credential_path(&path.to_ascii_lowercase()),
+            "ZIP contains an excluded credential file or directory"
+        );
         ensure!(names.insert(key(path)), "Ambiguous ZIP member names");
         size = size.checked_add(file.size()).context("ZIP size overflow")?;
         ensure!(size <= MAX_TOTAL_BYTES, "ZIP expands beyond 2 GiB");

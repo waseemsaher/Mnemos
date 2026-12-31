@@ -8,45 +8,74 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn credential_path(path: &str) -> bool {
+// Caller supplies an ASCII-lowercased label. Check every component, including
+// copied browser databases or credentials with a backup/alternate extension.
+pub(super) fn credential_path(path: &str) -> bool {
     let mut previous = "";
     for component in path.split(['/', '\\']).filter(|s| !s.is_empty()) {
         let part = component.trim_end_matches([' ', '.']);
-        if matches!(
-            part,
-            ".ssh"
-                | ".gnupg"
-                | ".aws"
-                | ".azure"
-                | ".kube"
-                | ".password-store"
-                | ".netrc"
-                | "_netrc"
-                | ".npmrc"
-                | ".pypirc"
-                | ".git-credentials"
-                | "id_rsa"
-                | "id_dsa"
-                | "id_ecdsa"
-                | "id_ed25519"
-                | "id_xmss"
-                | "id_ecdsa_sk"
-                | "id_ed25519_sk"
-                | "cookies.sqlite"
-                | "key4.db"
-                | "logins.json"
-                | "login data"
-        ) || matches!(
-            (previous, part),
-            (".config", "gh" | "gcloud" | "age")
-                | (".docker", "config.json")
-                | (".mozilla", "firefox")
-                | (".pki", "nssdb")
-                | ("share", "keyrings")
-                | ("library", "keychains")
-                | ("microsoft", "credentials" | "vault")
-                | ("network" | "default", "cookies")
-        ) {
+        let secret_file = [
+            ".env",
+            ".netrc",
+            "_netrc",
+            ".npmrc",
+            ".pypirc",
+            ".git-credentials",
+            "cookies",
+            "cookies.sqlite",
+            "logins.json",
+            "login data",
+            "key4.db",
+            "credentials.json",
+            "credentials.csv",
+            "passwords.csv",
+            "passwords.json",
+            "access_tokens.db",
+            "sessionstore.jsonlz4",
+            "sessionstore.js",
+            "id_rsa",
+            "id_dsa",
+            "id_ecdsa",
+            "id_ed25519",
+            "id_xmss",
+            "id_ecdsa_sk",
+            "id_ed25519_sk",
+        ]
+        .iter()
+        .any(|stem| {
+            part == *stem
+                || part.strip_prefix(stem).is_some_and(|suffix| {
+                    suffix.starts_with('.') || matches!(suffix, "-wal" | "-shm" | "-journal" | "~")
+                })
+        });
+        if secret_file
+            || part.ends_with(".env")
+            || matches!(
+                part,
+                ".ssh"
+                    | ".gnupg"
+                    | ".aws"
+                    | ".azure"
+                    | ".kube"
+                    | ".password-store"
+                    | "sessionstore-backups"
+                    | ".pgpass"
+                    | ".gitcookies"
+                    | ".dockercfg"
+                    | ".s3cfg"
+            )
+            || matches!(
+                (previous, part),
+                (".config", "gh" | "gcloud" | "age")
+                    | (".docker", "config.json")
+                    | (".mozilla", "firefox")
+                    | (".pki", "nssdb")
+                    | ("share", "keyrings")
+                    | ("library", "keychains")
+                    | ("microsoft", "credentials" | "vault")
+                    | (".cargo", "credentials" | "credentials.toml")
+            )
+        {
             return true;
         }
         previous = part;

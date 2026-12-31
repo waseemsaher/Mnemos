@@ -74,6 +74,18 @@ fn credential_directories_and_bare_identity_names_cannot_be_read() -> anyhow::Re
         "ID_ED25519_SK",
         ".netrc",
         ".git-credentials",
+        ".env",
+        "fixture/.ENV.local",
+        "backend.env",
+        "credentials.json",
+        "PASSWORDS.csv",
+        "cookies.txt",
+        "Cookies.bak",
+        "CooKies.sqlite-wal",
+        "Login Data-journal",
+        ".cargo/credentials.toml",
+        "sessionstore-backups/recovery.jsonlz4",
+        "id_ed25519.old",
     ] {
         let path = dir.path().join(name);
         fs::create_dir_all(path.parent().unwrap())?;
@@ -117,4 +129,17 @@ fn attachment_budget_enforces_the_smaller_limit_before_allocation() -> anyhow::R
     assert!(read_attachment_limited(&path, u64::MAX).is_err());
     assert!(read_attachment(&path).is_err());
     Ok(())
+}
+
+#[test]
+fn similar_but_unrelated_labels_are_still_available() {
+    for name in [
+        "environment.md",
+        "cookies-recipe.md",
+        "config.envoy",
+        "passwords-guide.pdf",
+        "identity.txt",
+    ] {
+        assert!(!is_protected(name));
+    }
 }

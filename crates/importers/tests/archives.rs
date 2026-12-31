@@ -345,10 +345,10 @@ fn legacy_archive_keeps_signing_names_opaque() {
             z,
             "",
             &format!(
-                "Path,SHA256\nOriginals/id_ed25519,{hash}\nOriginals/example.pem.txt,{hash}\n"
+                "Path,SHA256\nOriginals/protected.jks,{hash}\nOriginals/example.pem.txt,{hash}\n"
             ),
         );
-        add(z, "Originals/id_ed25519", sample);
+        add(z, "Originals/protected.jks", sample);
         add(z, "Originals/example.pem.txt", sample);
         add(z, "Context/repeated.md", sample);
     });
@@ -370,4 +370,23 @@ fn legacy_archive_keeps_signing_names_opaque() {
     })
     .unwrap();
     assert_eq!(count, 3);
+}
+
+#[test]
+fn reject_credential_members_before_emitting_any_data() {
+    for path in [
+        "Originals/id_ed25519",
+        "Originals/.env.production",
+        "Private/Cookies.txt",
+        "Context/.ssh/notes.md",
+    ] {
+        let zip = saved(&archive(|z| {
+            root(z, "", "Path,SHA256");
+            add(z, "Context/earlier.md", b"Sample");
+            add(z, path, b"inert");
+        }));
+        let error =
+            import_legacy(zip.path(), |_| panic!("must reject entire archive")).unwrap_err();
+        assert!(error.to_string().contains("credential"));
+    }
 }
