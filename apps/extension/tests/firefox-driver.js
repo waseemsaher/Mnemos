@@ -64,6 +64,15 @@ try {
   get('language').click()
   if (document.documentElement.dir !== 'ltr' || get('copy').textContent !== 'Copy approved text') throw new Error('English')
   if (get('preview').value !== draft) throw new Error('Changed draft')
+  stage = 'edited-privacy'
+  for (const value of ['contact@demo.invalid', 'password: [removed]', 'مدار \u202eSQLite']) {
+    get('preview').value = value
+    get('preview').dispatchEvent(new Event('input'))
+    if (!get('copy').disabled || get('preview-warning').hidden) throw new Error('Private draft')
+  }
+  get('preview').value = draft
+  get('preview').dispatchEvent(new Event('input'))
+  if (get('copy').disabled) throw new Error('Valid draft')
   if (localStorage.length || sessionStorage.length) throw new Error('Storage')
   stage = 'lock'
   get('lock').click()

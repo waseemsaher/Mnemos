@@ -1,6 +1,7 @@
 // Linux, Firefox 140+, Node 22+. Use Firefox's WebDriver BiDi support in a
 // temporary profile with a randomly assigned loopback port and extension UUID.
 import assert from 'node:assert/strict'
+import { owner } from './owner.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,9 +18,7 @@ const ids = JSON.parse(readFileSync('identifiers.json', 'utf8'))
 const profile = join(home, 'profile')
 const bin = resolve(process.env.MNEMOS_BIN_DIR || '../../target/debug')
 const passphrase = 'fictional-garden-rain'
-const cli = (...args) => JSON.parse(execFileSync(join(bin, 'mnemos'), ['--passphrase-stdin', ...args], {
-  env, input: passphrase + '\n', encoding: 'utf8'
-}))
+const cli = owner(bin, env, passphrase)
 let ff, socket
 const limit = () => AbortSignal.timeout(15_000)
 let nextId = 0
@@ -38,13 +37,13 @@ async function send(method, params) {
 }
 
 try {
-  cli('init')
-  cli('project', 'Orbit')
-  cli('project', 'Harbor')
-  cli('project', 'Hidden')
-  cli('permit','--client','browser','--project','2','--access','read')
-  cli('permit','--client','browser','--project','3','--access','deny')
-  execFileSync(process.execPath, ['scripts/register.mjs', 'firefox', join(bin, 'mnemos-native')], { env })
+  await cli('init')
+  await cli('project', 'Orbit')
+  await cli('project', 'Harbor')
+  await cli('project', 'Hidden')
+  await cli('permit','--client','browser','--project','2','--access','read')
+  await cli('permit','--client','browser','--project','3','--access','deny')
+  execFileSync(process.execPath, ['scripts/register.mjs', 'firefox', join(bin, 'mnemos-native')], { env, stdio: ['ignore','pipe','pipe'] })
   mkdirSync(profile)
   const prefs = {
     'datareporting.policy.dataSubmissionEnabled': false,
@@ -67,11 +66,19 @@ try {
     ['-headless', '-no-remote', '-profile', profile, '--remote-debugging-port', '0', 'about:blank'], { env })
   const signal = limit()
   await once(ff, 'spawn', { signal })
-  let endpoint
-  while (!endpoint) {
-    const [chunk] = await once(ff.stderr, 'data', { signal })
-    endpoint = chunk.toString().match(/WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)/)?.[1]
-  }
+  const endpoint = await new Promise((resolve, reject) => {
+    let last = ''
+    const read = chunk => {
+      last = (last + chunk.toString()).slice(-4096)
+      const url = last.match(/WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)\s/)?.[1]
+      if (!url) return
+      ff.stderr.off('data', read)
+      resolve(url)
+    }
+    ff.stderr.on('data', read)
+    ff.stderr.once('end', () => reject(new Error('Firefox exited before WebDriver BiDi started')))
+    signal.addEventListener('abort', () => reject(new Error('WebDriver BiDi startup timed out')), { once: true })
+  })
   socket = new WebSocket(endpoint + '/session')
   await once(socket, 'open', { signal })
   const session = await send('session.new', { capabilities: {} })
@@ -101,7 +108,7 @@ try {
     else await new Promise(resolve => setTimeout(resolve, 100))
   }
   assert.equal(outcome, '#passed')
-  assert.equal(cli('stats').conversations, 1)
+  assert.equal((await cli('stats')).conversations, 1)
   console.log('Passed Firefox', session.capabilities.browserVersion, 'English and Arabic, recent projects, read-only access, native import, search, preview and lock.')
 } finally {
   socket?.close()

@@ -89,6 +89,10 @@ For registration details see [Chrome native messaging](https://developer.chrome.
 
 ## Verification and resource use
 
+For an offline popup check, build the CLI and native host, install the extension's development dependencies and make the matching Playwright Firefox build available. Run `npm run test:popup` from `apps/extension`. This exercises both compiled popups in Firefox. A test adapter connects the popup to a real native host over framed standard input and output. The test checks bilingual text, denied and read-only projects, import, retrieval, draft warnings and lock. It uses a disposable home and rejects external resource requests. It does not test add-on registration or access to the OS clipboard. Keep the installed-browser checks below as separate gates.
+
+To check a trusted extracted archive, set `MNEMOS_BIN_DIR` to its absolute `bin/` directory and `MNEMOS_EXTENSION_DIR` to its absolute `extension/` directory. Run `node tests/popup.mjs` from the extension source directory. The test driver and test adapter are excluded from the distributed extension.
+
 Run from the repository root after the build above. Set `CHROMIUM` and `FIREFOX` to browser executables on your system. The integration tests create temporary profiles, isolated homes, and a synthetic vault. Firefox uses a test-only install handler and driver in a temporary copy to open and exercise the popup. The distributed build contains neither script. These tests use popup pages, without automating toolbar placement or store installation. Chromium advances the page clock to test the lock warning and expiration. Set `MNEMOS_SCREENSHOTS` to an empty output directory for the Chromium test to capture the synthetic popup views.
 
 ```sh

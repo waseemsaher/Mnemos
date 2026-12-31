@@ -1,5 +1,6 @@
 // Linux integration test. Only a new, temporary home and browser profile are used.
 import assert from 'node:assert/strict'
+import { owner } from './owner.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,18 +18,16 @@ const extension = resolve('dist/chromium')
 const profile = join(env.XDG_CONFIG_HOME, 'chromium')
 const bin = resolve(process.env.MNEMOS_BIN_DIR || '../../target/debug')
 const passphrase = 'fictional-garden-rain'
-const cli = (...args) => JSON.parse(execFileSync(join(bin, 'mnemos'), ['--passphrase-stdin', ...args], {
-  env, input: passphrase + '\n', encoding: 'utf8'
-}))
+const cli = owner(bin, env, passphrase)
 const requests = []
 const errors = []
 let context
 
 try {
-  cli('init')
-  cli('project', 'Orbit')
-  cli('project', 'Harbor')
-  execFileSync(process.execPath, ['scripts/register.mjs', 'chromium', join(bin, 'mnemos-native')], { env })
+  await cli('init')
+  await cli('project', 'Orbit')
+  await cli('project', 'Harbor')
+  execFileSync(process.execPath, ['scripts/register.mjs', 'chromium', join(bin, 'mnemos-native')], { env, stdio: ['ignore','pipe','pipe'] })
   context = await chromium.launchPersistentContext(profile, {
     headless: true, env, viewport: { width: 388, height: 600 },
     executablePath: process.env.CHROMIUM || chromium.executablePath(),
@@ -109,7 +108,7 @@ try {
   await save('Storage decision', 'SQLite powers offline full-text search for مدار.', false)
   await save('Launch notes', 'Use <strong>quoted text</strong> in the launch notes.', false)
   await save('Sensitive note', 'مدار confidential draft.', true)
-  assert.equal(cli('stats').conversations, 3)
+  assert.equal((await cli('stats')).conversations, 3)
   await find()
   await page.waitForSelector('#results li')
   assert.equal(await page.locator('#results li').count(), 1)
@@ -155,7 +154,7 @@ try {
   assert.equal(await page.isDisabled('#copy'), true)
   await page.fill('#preview', draft)
   // Revoke permission in an independent client before attempting to copy.
-  cli('sensitivity', '1', 'true')
+  await cli('sensitivity', '1', 'true')
   await page.click('#copy')
   await notice('Sources changed')
   await page.selectOption('#project', '2')
@@ -176,7 +175,7 @@ try {
   assert.equal(await page.isVisible('#show-save'), true)
   await page.click('#lock')
   await language(true)
-  cli('privacy', '--mode', 'private_cloud')
+  await cli('privacy', '--mode', 'private_cloud')
   await page.click('#reconnect')
   await unlock('review')
   assert.match(await page.innerText('#profile'), /السحابة الخاصة/)
@@ -187,13 +186,13 @@ try {
   await page.fill('#transcript', 'خطة الساحة الخضراء')
   await page.click('#save button')
   await notice('حُفظ محليًا')
-  assert.equal(cli('search','الساحة','--project','1')[0].sensitive, true)
+  assert.equal((await cli('search','الساحة','--project','1'))[0].sensitive, true)
   await page.click('#show-prepare')
   await page.fill('#destination', 'مساعد الكتابة · حساب تجريبي')
   await page.click('#prepare button[type="submit"]')
   await page.waitForSelector('#preview')
   assert.doesNotMatch(await page.inputValue('#preview'), /الساحة/)
-  cli('privacy', '--mode', 'local_only')
+  await cli('privacy', '--mode', 'local_only')
   await page.click('#copy')
   await notice('يمنع مشاركة السياق')
   assert.equal(await page.isVisible('#workspace'), false)
@@ -207,25 +206,25 @@ try {
   await page.waitForSelector('#results li')
   assert.equal(await page.isVisible('#results button'), false)
   await image('local-only-ar')
-  cli('privacy', '--mode','standard')
+  await cli('privacy', '--mode','standard')
   const grant = access => cli('permit','--client','browser','--project','1','--access',access)
-  grant('read')
+  await grant('read')
   await find()
   await page.locator('#access').filter({hasText:'للقراءة فقط'}).waitFor()
   assert.equal(await page.isVisible('#show-save'), false)
   assert.equal(await page.isVisible('#show-prepare'), true)
-  grant('write')
-  cli('exclude','--client','browser','--project','1','--kind','conversation')
+  await grant('write')
+  await cli('exclude','--client','browser','--project','1','--kind','conversation')
   await find()
   await page.locator('#access').filter({hasText:'استيراد المحادثات'}).waitFor()
   assert.equal(await page.isVisible('#show-save'), false)
-  grant('deny')
+  await grant('deny')
   await page.clock.fastForward(96_000)
   await page.click('#extend')
   await notice('صلاحية المشروع')
   assert.equal(await page.isVisible('#workspace'), false)
   assert.equal(await page.inputValue('#query'), '')
-  grant('read')
+  await grant('read')
   await page.click('#reconnect')
   await unlock('review')
   await page.clock.fastForward(116_000)

@@ -79,6 +79,7 @@ jobs:
       - run: npm test
       - run: cargo build --locked -p mnemos-cli -p mnemos-native-messaging
       - run: npx --no-install playwright-core install --with-deps chromium firefox
+      - run: npm run test:popup
       - run: npm run test:browser
       - run: |
           export FIREFOX="$(node -p "require('playwright-core').firefox.executablePath()")"

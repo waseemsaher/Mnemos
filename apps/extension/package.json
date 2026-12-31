@@ -9,6 +9,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
+    "test:popup": "npm run build && node tests/popup.mjs",
     "test:browser": "npm run build && node tests/chromium.mjs",
     "test:firefox": "npm run build && node tests/firefox.mjs",
     "bench:browser": "npm run build && node scripts/benchmark.mjs"
