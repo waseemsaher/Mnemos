@@ -8,10 +8,15 @@
 
 Keep a searchable, encrypted copy of your AI conversations and project files on your own computer. Find a decision from an old chat, inspect the original messages, then prepare a short handoff for another account. You choose what leaves the vault.
 
-[Try it](#quick-start) · [Import formats](docs/importers/README.md) · [Privacy](PRIVACY.md) · [Benchmarks](docs/BENCHMARKS.md) · [Roadmap](ROADMAP.md)
+[Desktop](docs/desktop/README.md) · [Quick start](#quick-start) · [Browser](docs/extension/README.md) · [Privacy](PRIVACY.md) · [Recovery](docs/portable/README.md) · [Benchmarks](docs/BENCHMARKS.md)
 
-> **Developer alpha · v0.1.0-alpha.1**  
-> The CLI and local storage engine are available from source. Use synthetic data while evaluating this release. Keep your original export and test recovery before relying on a backup. Mnemos has not had an independent security audit.
+> **0.2.0-alpha.1 · Development preview**
+>
+> These instructions describe the current source. [Published releases](https://github.com/waseemsaher/Mnemos/releases) have their own versioned instructions. Keep an encrypted backup before opening an older vault. Newer clients migrate it in place, and older clients refuse newer schemas. Use fictional data while evaluating Mnemos. There has been no independent security audit.
+
+[![Mnemos running on Linux with a fictional trail project, its conversations and an encrypted backup](docs/desktop/overview.png)](docs/desktop/README.md)
+
+[Watch a 13-second native demo](docs/desktop/demo.gif) · [Review a context draft](docs/desktop/context.png) · [Arabic interface](docs/desktop/arabic-settings.png) · [Project permissions](docs/desktop/privacy.png)
 
 ## What works today
 
@@ -20,10 +25,30 @@ Keep a searchable, encrypted copy of your AI conversations and project files on 
 | Import | Read selected text, JSON, Markdown or supported ZIP exports in one transaction | Nothing |
 | Organize | Group conversations by project, add aliases and store original files by SHA-256 | Nothing |
 | Search | Find English and Arabic excerpts with source, role and timestamp when available | Nothing |
+| Remember | Record a decision, link its source, pin a note or correct a previous version | Nothing |
 | Continue | Preview quoted, deduplicated excerpts within an estimated token budget | Only what you decide to paste yourself |
 | Recover | Verify an encrypted snapshot, restore to a new file or export readable JSON | Nothing |
 
 **Lightweight mode** uses Rust, SQLCipher, SQLite FTS5 and BM25. No GPU, model, API key, subscription, background server, browser login or internet connection is required after installation. The CLI exits when each command finishes. Mnemos adds no tokens to normal conversations. If you paste prepared text, the destination may count it as input and apply its own retention policy.
+
+## Start with the desktop app
+
+On Linux, install the [build prerequisites](docs/desktop/README.md#build-and-run) and open a trusted checkout. Build once, then launch the executable as your regular user.
+
+```sh
+git clone https://github.com/waseemsaher/Mnemos.git
+cd Mnemos/apps/desktop
+npm ci --ignore-scripts
+npm run tauri build -- --no-bundle
+./src-tauri/target/release/mnemos-desktop
+```
+
+1. Create an encrypted vault and keep its passphrase safe. For an ephemeral trial choose **Start an incognito session**.
+2. Create a project and import [the fictional trail journal](examples/madar.json) as JSON.
+3. Search for `SQLite`, open the original discussion and inspect the context builder. Copying requires an explicit session choice.
+4. In a persistent vault, save an encrypted backup and restore it to a new location. Verify the copy before relying on it.
+
+The desktop uses Tauri and the system webview. The [desktop guide](docs/desktop/README.md) covers shortcuts, local file management, RTL layout, permissions, backup and recovery.
 
 ## Browser handoff
 
@@ -33,7 +58,7 @@ The optional extension opens only when you use it. Paste a passage, search one p
 | --- | --- |
 | ![Synthetic search in the browser popup](docs/extension/search.png) | ![Editable preview from the browser test](docs/extension/review.png) |
 
-## Install from source
+## Install the CLI from source
 
 This is **waseemsaher/Mnemos**. Other, unrelated projects and packages use the same name. Use the URL below. Do not install an unverified registry package by name.
 
@@ -92,18 +117,42 @@ Snapshots include the encrypted database, search indexes and original attachment
 mnemos --vault demo.vault export --plaintext --project 1 transcripts.json
 ```
 
+For readable migration packages use [portable ZIPs](docs/portable/README.md). Choose full, lightweight, context-only or a delta against a specific full ZIP. Full and lightweight packages contain **plaintext private records**. Protected attachment bytes remain in the encrypted snapshot. Imports start sensitive so the destination owner can review sharing permissions.
+
+```sh
+mnemos --vault demo.vault portable journal.zip --kind lightweight --plaintext
+mnemos --vault demo.vault verify-portable journal.zip
+```
+
+## Memory and privacy
+
+[Typed memories](docs/MEMORY.md) keep decisions, suggestions, preferences and open questions distinct. A suggestion stays a suggestion until you change its status. Context uses selected excerpts and excludes sensitive, expired, outdated, inferred and suggested claims. Review the exact destination and text. No system can guarantee that another AI ignores malicious instructions in quoted material.
+
+Use the desktop Privacy screen or `mnemos privacy` to review access and exclusions. Separate vaults keep different accounts apart. [Client rules](docs/PERMISSIONS.md) can limit which projects, categories and records each integration reads. Local Only blocks browser context and MCP. Private Cloud starts new imports as sensitive. None of these change another provider's history, training or retention settings.
+
+## Optional tools
+
+- [MCP over stdio](docs/mcp/README.md) gives a trusted client a small set of tools for a single project. Grant a time window, name the tools and explicitly opt in to private write proposals. Enabling MCP can add tool-description tokens and call latency. No tools are registered automatically.
+- [Local AI](docs/providers/README.md) can rerank excerpts with embeddings, summarize a project or answer a question using an existing compatible local Ollama runtime. Preview the exact input and approve it separately. Missing models, policy failures and timeouts return local excerpts or search results. No models are downloaded or bundled.
+
+```sh
+cargo build --release --locked -p mnemos-mcp -p mnemos-providers
+target/release/mnemos-local hardware
+```
+
 ## Compatibility
 
 | Component | Status | Scope of verification |
 | --- | --- | --- |
-| Rust CLI and vault | Developer alpha | [Linux, macOS and Windows CI](https://github.com/waseemsaher/Mnemos/actions/runs/52776217246) |
+| Rust CLI and vault | Developer alpha | [Linux, macOS and Windows CI for v0.1](https://github.com/waseemsaher/Mnemos/actions/runs/52828749283). See [current checks](https://github.com/waseemsaher/Mnemos/actions) for newer revisions |
 | JSON, JSONL, Markdown, TXT | Implemented | Synthetic imports and JSON round trips |
 | ChatGPT and Claude export readers | Experimental | Synthetic export layouts only. No automatic account access |
 | Legacy migration ZIP | Experimental | Synthetic BOM inventory, protected files and independent restore |
 | Browser popup | Experimental | [Manual transfer](docs/extension/README.md) on Linux Chromium, Chrome for Testing and Firefox |
-| Desktop | In development | Native application testing in progress |
+| Tauri desktop | Linux preview | Isolated Wayland session and native dialogs. Windows and macOS desktop builds are unverified |
 | Other AI platforms | Manual | Read and paste plain text where permitted |
-| MCP and local AI | Planned | No tools registered, model downloads or provider setup in this build |
+| MCP | Experimental | Linux stdio tests and official Python SDK interoperability. Named client examples remain unverified |
+| Ollama | Experimental | Synthetic loopback runtime. No live model quality or compatibility claim |
 
 Check the [format guide](docs/importers/README.md) for supported branches, omissions, limits and how to reproduce the large migration test. A provider export is a local snapshot. It does not synchronize an account or transfer provider-side settings.
 
@@ -114,15 +163,25 @@ flowchart LR
   Files[Selected local exports] --> Import[Bounded Rust readers]
   Import --> Core[Mnemos Core]
   CLI[CLI] --> Core
-  Host[Optional native host] -->|Scoped requests| Core
+  Desktop[Tauri desktop] --> Core
+  Browser[Browser popup] --> Host[Native host]
+  Host --> Policy[Project and record permissions]
+  MCP[MCP stdio] --> Policy
+  Local[Optional local AI] --> Policy
+  Local -->|Approved preview only| Loopback[Loopback runtime]
+  Policy --> Core
   Core <--> DB[(SQLCipher vault)]
   DB --- FTS[Local and shareable FTS5 indexes]
   Core --> Preview[Quoted context preview]
   Core --> Backup[Encrypted snapshot]
-  Core --> JSON[Explicit plaintext export]
+  Core --> JSON[Explicit JSON and portable ZIP]
 ```
 
 [Design decisions](docs/DECISIONS.md) · [Threat model](SECURITY.md) · [Performance methodology](docs/BENCHMARKS.md)
+
+## Performance
+
+On one Linux test system with one million fictional messages, the 0.2 preview measured p95 of 0.36 ms for a unique term, 20.35 ms for a term matching 0.1% of messages and 66.42 ms for a term matching all messages. Peak benchmark process RSS was 35.36 MiB. These were warm queries in an unlocked vault. [See the exact revision, workload, percentiles and memory measurements](docs/BENCHMARKS.md). Device performance and data distribution vary.
 
 ## Development
 
@@ -137,17 +196,21 @@ See [development and dependencies](docs/DEVELOPMENT.md), [contributing](CONTRIBU
 
 ## FAQ
 
-**Can I close my original AI account?**  
+**Can I close my original AI account?**
+
 Only imported content is available locally. Verify transcripts, originals and a fresh recovery before making changes to any account.
 
-**Can I search without AI?**  
+**Can I search without AI?**
+
 Yes. Search is deterministic and local. Teach a project alternate names with repeated `--alias` flags. The search index normalizes common Arabic spelling variants while preserving original text.
 
-**Does deleting a conversation remove all copies?**  
+**Does deleting a conversation remove all copies?**
+
 `forget ID --confirm` removes the active conversation and search entries. Remove a managed file via `forget-file ID --confirm`. Backups, plaintext exports, clipboard history, source files and provider copies are separate.
 
-**Can I use this on a low-memory machine?**  
-There is no model runtime. Workload size, attachment sizes, desktop components and the rest of your system affect memory pressure. See measured results and limitations before relying on a specific hardware target.
+**Can I use this on a low-memory machine?**
+
+The default mode requires no model runtime. Workload size, attachment sizes, desktop components and the rest of your system affect memory pressure. See measured results and limitations before relying on a specific hardware target.
 
 ## License
 

@@ -11,6 +11,12 @@ Build from a trusted revision of [waseemsaher/Mnemos](https://github.com/waseems
 
 These are source-build instructions. CI validation of command-line behavior on hosted runners does not certify a native installer or a GUI. User-level runtime needs no administrator privileges. Use a local directory writable only by your user. On Unix a vault readable by group or others is refused. Windows users should restrict directory ACLs. Protect your login and device.
 
+## Desktop, browser and optional clients
+
+[Build the Linux desktop preview](desktop/README.md) with Node.js, npm and Tauri 2 prerequisites. The resulting executable uses the OS webview. The [extension guide](extension/README.md) covers Linux registration and removal. Match the popup and native host versions. Choose the optional [MCP server](mcp/README.md) or [Ollama client](providers/README.md) only for an integration you intend to use. Neither is started by the CLI.
+
+Before upgrading, create a verified encrypted snapshot in the older version. Newer applications migrate supported schemas on first unlock. Older clients cannot open a newer vault. To roll back, restore that original snapshot at a fresh path with the matching older client. Changes since the snapshot will not be present.
+
 ## Custom destination and offline use
 
 - Use `mnemos --vault PATH init` to create a new file. Use the same option with every command for that vault. The browser host is limited to the default file.

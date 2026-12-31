@@ -4,7 +4,7 @@ Rust callers use `mnemos_core::{Vault, default_path}`. Each vault represents one
 
 Vault::execute takes a JSON object with an `op` discriminant. It returns JSON or an error. IDs, sizes and timestamps are integers (UTC Unix seconds). Strings are plain text, including Markdown, never render as HTML. Required fields follow the operation, optional fields use ?. Arrays below are the direct result.
 
-- stats → {projects, conversations, messages, files, bytes, last_backup: number|null} (counts, database bytes, last backup time)
+- stats → {projects, conversations, messages, files, bytes, privacy:string, last_backup: number|null} (counts, database bytes, last backup time)
 - projects → [{id,name,aliases:string[],conversations,files,updated}]
 - project name aliases?:string[] → {id} (create or update aliases, exact project name)
 - import project:number title data:string format?:txt|md|json|jsonl|chatgpt|claude source?:string sensitive?:boolean → {imported,duplicates,files} (counts, source override for manual text only)
@@ -13,7 +13,8 @@ Vault::execute takes a JSON object with an `op` discriminant. It returns JSON or
 - messages conversation:number offset?:number limit?:number → [{id,role,content,timestamp:number|null}] oldest first
 - search project?:number query:string limit?:number offset?:number → [{id,conversation,project,title,source,role,excerpt,timestamp:number|null,sensitive:boolean}] (id = message, excerpt plain)
 - context project:number budget?:number level?:number query?:string conversation?:number → {text,estimated_tokens:number,sources:[{conversation,message,title,source}]} (1–5000 estimated tokens, default 500, levels 0–4, default 2, sensitive excluded)
-- files project?:number limit?:number offset?:number → [{id,project,name,sha256,size,protected:boolean,indexed:boolean}]
+- files project?:number limit?:number offset?:number → [{id,project,name,sha256,size,protected:boolean,indexed:boolean,sensitive:boolean,version:number,stored_at:number|null,conversation:number|null}]
+- file_sensitivity file:number sensitive:boolean → {id,sensitive} (protected files cannot be made shareable)
 - extract file:number path → {bytes} (explicit plaintext save, new file only)
 - move conversation:number project:number → {id}
 - sensitivity conversation:number sensitive:boolean → {id}
@@ -49,3 +50,15 @@ Use `remember` with a numerical project and optional same-project `source_conver
 `memories` accepts an optional project and normal paging. `memory` with `id` returns a single record. `memory_history` with `id` returns up to 20 previous records, newest first. Memory IDs are the conversation IDs of the single-message rows that back them. `forget` with the conversation ID deletes the note and its previous versions. Restricting a source restricts its derived memories. Forgetting a source also removes those memories. Moving a linked source across projects is blocked. Removing a restriction does not automatically publish linked notes. Suggested, inferred and outdated notes never qualify for shareable retrieval. Generic JSON conservatively marks exported notes private.
 
 `search` accepts a missing query only if a project is supplied. It returns recent records, preferring pinned notes and confirmed claims. For developer integrations, always enforce a project boundary and explicit authorization independently.
+
+### Permissions and client behavior
+
+`privacy` reads the owner policy. Include optional `mode` to switch profiles. `permit` accepts `project`, `client`, `access` and optional `minutes`. `exclude` takes a project, client, boolean `blocked` and exactly one of `conversation` or `kind`. See the [policy guide](PERMISSIONS.md) for vocabulary and limits.
+
+`Vault::execute_as(&mut self, client: &str, request: Value)` serves a configured client. Use a fixed label outside untrusted requests. A new client cannot request paths or invoke owner operations. `project_info`, `search` and `context` require one permitted project. The browser may also list visible projects and submit text. A named MCP label with expiring write access may propose unconfirmed private claims. Search uses a maximum of 20 excerpts of 300 characters. For each restricted keyword query, the service ranks up to 256 already eligible candidates with an in-memory FTS5 index. It scores the first 4,096 characters of each eligible message and its normalized title and tags. A late match remains eligible with a fallback score. Priority goes to pinned notes, BM25 relevance, confirmed or decided claims and recent IDs. Exclusions apply before collecting this candidate set.
+
+### Files and migration
+
+IDs identify stored versions. A change to a file’s contents under the same project and exact name creates a new version. Importing an identical copy reuses its existing version. Moving an indexed file to a new project assigns a version in that project. A stored time of null means the file predates schema 4. The byte checksum is SHA-256. Opaque files are stored independently of the text index. Explicit extraction requires a new plaintext destination.
+
+Use `portable`, `verify_portable`, `import_portable`, `incremental`, `verify_incremental`, `import_incremental`, `reconstruct`, `split_portable` and `join_portable` only from trusted callers with explicit path choices. See [portable recovery](portable/README.md) and the [typed request definitions](../crates/core/src/api.rs).

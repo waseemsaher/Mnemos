@@ -1,6 +1,37 @@
 # Performance measurements
 
-## Encrypted vault, Linux
+## 0.2 preview with restricted ranking
+
+Revision `8561aaa` ran on the Linux system described below with a **512 MiB address-space limit per process**. This is a resource limit on a development machine with 15,324 MiB of RAM. It does not simulate a full desktop running under physical memory pressure. The database uses schema 4. First search means the first query after a measured unlock. The kernel page cache was not cleared. [Full measurements including CPU times and import sizes](benchmarks/linux-8561aaa.jsonl).
+
+| Messages | Import s | Unlock ms | First search ms | Peak RSS MiB | DB MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.016 | 91.887 | 0.566 | 13.57 | 0.35 |
+| 10,000 | 0.143 | 84.000 | 0.686 | 17.15 | 2.15 |
+| 100,000 | 1.462 | 84.940 | 0.768 | 23.65 | 21.07 |
+| 1,000,000 | 16.612 | 83.459 | 2.447 | 35.36 | 210.92 |
+
+All cells below use **p50 / p95 / p99 in milliseconds**, with 100 measurements per query family per size.
+
+| Messages | Unique | 0.1% sector | Common | Client common | Recent context |
+| ---: | --- | --- | --- | --- | --- |
+| 1,000 | 0.146 / 0.179 / 0.185 | 0.143 / 0.160 / 0.170 | 0.877 / 0.921 / 0.976 | 1.690 / 1.750 / 1.793 | 0.374 / 0.420 / 0.545 |
+| 10,000 | 0.193 / 0.227 / 0.241 | 0.246 / 0.289 / 0.316 | 2.130 / 2.253 / 2.292 | 1.912 / 1.988 / 2.037 | 0.402 / 0.428 / 0.495 |
+| 100,000 | 0.224 / 0.250 / 0.276 | 0.880 / 0.961 / 1.012 | 7.541 / 12.845 / 13.042 | 4.032 / 4.730 / 5.718 | 0.681 / 0.740 / 0.816 |
+| 1,000,000 | 0.322 / 0.359 / 0.381 | 20.030 / 20.346 / 20.493 | 65.184 / 66.422 / 67.775 | 28.763 / 29.761 / 31.003 | 3.515 / 3.793 / 3.961 |
+
+The common term occurs in every message. Client common measures the restricted core call for a browser client, including its policy check and ephemeral per-request ranking. Browser startup, messaging and rendering are excluded. This client uses a smaller candidate window than the owner's paginated search. Ranking uses up to 256 permitted results and a 4,096-character scoring prefix per message. These are different workloads. Recent context checks pins and claim status across the selected project. It grew from 0.345 ms p95 in the earlier million-message run to 3.793 ms with the newer schema and filters.
+
+Reproduce this measurement on Linux with the same toolchain from a checkout of the recorded revision.
+
+```sh
+cargo build --release --locked -p mnemos-core --example measure
+(ulimit -v 524288 && python3 scripts/benchmark.py)
+```
+
+See also the [MCP SDK latency test](mcp/README.md#verification) and [local runtime fixture](providers/README.md#development-and-verification). Neither benchmark exercises live model inference.
+
+## Earlier encrypted vault benchmark, Linux
 
 One development run of revision `0cd11b0` with an AMD Ryzen 5 5625U (12 logical CPUs), 15,324 MiB RAM, Omarchy Linux 7.3.6-17-omarchy x86-64, Rust 1.101.0 release profile, SQLCipher 4.21.0 and SQLite 3.54.1. Temporary files used the system temporary directory. Storage caching, CPU power settings and other applications affect these results. No GPU or model was used by the benchmark. [Raw per-size results](benchmarks/linux-0cd11b0.jsonl) include CPU time and all percentiles.
 
