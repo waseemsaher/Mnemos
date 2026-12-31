@@ -55,6 +55,7 @@ pub(crate) fn index(
 
 pub(crate) fn unindex(db: &Connection, id: i64) -> Result<()> {
     for sql in [
+        "DELETE FROM handoff_receipts WHERE message IN (SELECT id FROM messages WHERE conversation=?)",
         "DELETE FROM share_idx WHERE rowid IN (SELECT id FROM messages WHERE conversation=?)",
         "DELETE FROM local_idx WHERE rowid IN (SELECT id FROM messages WHERE conversation=?)",
     ] {
@@ -410,6 +411,7 @@ impl Vault {
                 crate::memory::derived(&tx, id)?.is_empty(),
                 "Moving would separate a linked memory from its source"
             );
+            tx.execute("DELETE FROM handoff_receipts WHERE message IN (SELECT id FROM messages WHERE conversation=?)",[id])?;
             tx.execute(
                 "UPDATE conversations SET project=?,updated=unixepoch() WHERE id=?",
                 [project, id],

@@ -87,7 +87,7 @@ mnemos --vault demo.vault messages 1
 mnemos --vault demo.vault context --project 1 --query SQLite --budget 250
 ```
 
-The first search should find the decision to use SQLite offline. The context command prints a preview and links each excerpt to its original message ID. Estimates use UTF-8 bytes divided by three, rounded up. Actual model tokenization varies. Use `--exclude MESSAGE_ID` to omit a source or `--conversation ID` to focus on one thread. See [local API and limits](docs/API.md).
+The first search should find the decision to use SQLite offline. The context command prints a preview and links each excerpt to its original message ID. Estimates use UTF-8 bytes divided by three, rounded up. Actual model tokenization varies. Use `--exclude MESSAGE_ID` to omit a source or `--conversation ID` to focus on one thread. For an ongoing thread, [confirm a handoff and request only changed excerpts](docs/CONTEXT.md). See [local API and limits](docs/API.md).
 
 Use a separate vault for each account boundary. Omit `--vault` to use the default local data directory. The CLI prompts without echo. Project names and search queries can appear in shell history. Avoid entering secrets in arguments.
 

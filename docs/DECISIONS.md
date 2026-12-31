@@ -33,3 +33,7 @@ Encrypted snapshots retain internal identities and file bytes. MCP access must b
 ## 008 · Independent desktop and local runtime
 
 The Tauri host has a separate Cargo workspace so the core and CLI build without a graphical stack. IPC accepts typed requests and resolves file paths through native pickers. The webview has a restrictive content policy, bundled fonts and no remote application origin. The idle timer can invalidate the renderer while an authorized job finishes. The optional provider client binds its preview to the project, source records, target and exact payload, checks the selected runtime after approval and never tries a different provider on failure.
+
+## 009 · No assumptions about provider memory
+
+A full local preview never records a transmission. Only an explicit owner confirmation of the exact preview records short-lived per-source metadata. Later requests must explicitly assert that the destination retains the earlier handoff. Expiry, source changes and fresh recovery make the excerpt eligible again. The feature cannot establish actual provider token usage or guarantee savings. See [manual continuation](CONTEXT.md).

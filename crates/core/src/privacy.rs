@@ -181,8 +181,13 @@ impl Vault {
             "project":r.get::<_,i64>(0)?,"client":r.get::<_,String>(1)?,"conversation":r.get::<_,Option<i64>>(2)?,"kind":r.get::<_,Option<String>>(3)?
         })))?;
         let (sensitive,memories):(i64,i64)=self.db.query_row("SELECT (SELECT count(*) FROM conversations WHERE sensitive=1),(SELECT count(*) FROM memories)",[],|r|Ok((r.get(0)?,r.get(1)?)))?;
+        let (handoffs, tokens): (i64, i64) = self.db.query_row(
+            "SELECT confirmed_handoffs,confirmed_tokens FROM metadata WHERE id=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
         Ok(
-            json!({"mode":mode(&self.db)?,"sensitive":sensitive,"memories":memories,"permissions":grants,"exclusions":exclusions}),
+            json!({"mode":mode(&self.db)?,"confirmed_handoffs":handoffs,"confirmed_tokens":tokens,"sensitive":sensitive,"memories":memories,"permissions":grants,"exclusions":exclusions}),
         )
     }
 

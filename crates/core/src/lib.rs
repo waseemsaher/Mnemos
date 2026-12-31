@@ -2,6 +2,7 @@
 mod api;
 mod backup;
 mod data;
+mod handoff;
 mod memory;
 mod portable;
 mod privacy;

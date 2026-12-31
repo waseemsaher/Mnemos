@@ -20,4 +20,4 @@ The Linux development run through the file and ranking changes passed 90 root Ru
 
 ## Reproduce and continue
 
-Use the [README](../README.md), [development checks](DEVELOPMENT.md), [known issues](KNOWN_ISSUES.md) and [next steps](NEXT_STEPS.md). The primary Rust workspace and Tauri use separate locks. Keep the host, browser extension, desktop and CLI at matching revisions. Vault application ID is 0x4d4e454d. Supported older databases are migrated on unlock. Back up using the previous client before upgrading. Downgrade by restoring a pre-upgrade snapshot to a new location. Never use private data for public tests.
+Use the [README](../README.md), [development checks](DEVELOPMENT.md), [known issues](KNOWN_ISSUES.md) and [next steps](NEXT_STEPS.md). The primary Rust workspace and Tauri use separate locks. Keep the host, browser extension, desktop and CLI at matching revisions. Current database schema is 5. Vault application ID is 0x4d4e454d. Supported older databases are migrated on unlock. Back up using the previous client before upgrading. Downgrade by restoring a pre-upgrade snapshot to a new location. Never use private data for public tests.

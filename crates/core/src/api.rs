@@ -10,6 +10,11 @@ use std::path::PathBuf;
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Stats,
+    Handoff(crate::handoff::Options),
+    ClearHandoffs {
+        project: i64,
+        destination: String,
+    },
     Privacy {
         mode: Option<String>,
     },
@@ -209,6 +214,8 @@ impl Vault {
             Privacy{mode}=>self.privacy(mode.as_deref()),
             Permit{project,client,access,minutes}=>self.permit(project,&client,&access,minutes),
             Exclude{project,client,conversation,kind,blocked}=>self.exclude(project,&client,conversation,kind.as_deref(),blocked),
+            Handoff(opt)=>self.handoff(opt),
+            ClearHandoffs{project,destination}=>self.clear_handoffs(project,&destination),
             Stats=>Ok(self.db.query_row("SELECT (SELECT count(*) FROM projects),(SELECT count(*) FROM conversations),
                 (SELECT count(*) FROM messages),(SELECT count(*) FROM files),(SELECT page_count FROM pragma_page_count)*(SELECT page_size FROM pragma_page_size),last_backup,privacy FROM metadata",[],|r|Ok(json!({
                 "projects":r.get::<_,i64>(0)?,"conversations":r.get::<_,i64>(1)?,"messages":r.get::<_,i64>(2)?,

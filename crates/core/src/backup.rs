@@ -76,6 +76,7 @@ impl Vault {
             tx.query_row("SELECT sqlcipher_export('snapshot')", [], |_| Ok(()))?;
             // A copy must never reactivate an integration grant after revocation.
             tx.execute("UPDATE snapshot.permissions SET access='deny',expires=NULL WHERE client LIKE 'mcp:%'",[])?;
+            tx.execute("DELETE FROM snapshot.handoff_receipts", [])?;
             tx.pragma_update(Some("snapshot"), "application_id", APPLICATION)?;
             tx.pragma_update(Some("snapshot"), "user_version", VERSION)?;
             tx.commit()?;
@@ -106,6 +107,7 @@ impl Vault {
             "UPDATE permissions SET access='deny',expires=NULL WHERE client LIKE 'mcp:%'",
             [],
         )?;
+        staged.db.execute("DELETE FROM handoff_receipts", [])?;
         drop(staged);
         persist(tmp, to)?;
         Self::open(to, passphrase)

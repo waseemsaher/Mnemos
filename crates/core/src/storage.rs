@@ -10,7 +10,7 @@ use rusqlite::{Connection, OpenFlags, limits::Limit};
 use tempfile::NamedTempFile;
 use zeroize::Zeroizing;
 
-pub(crate) const VERSION: i64 = 4;
+pub(crate) const VERSION: i64 = 5;
 pub(crate) const APPLICATION: i64 = 0x4d4e454d;
 
 pub fn default_path() -> Result<PathBuf> {
@@ -124,6 +124,9 @@ fn migrate(db: &mut Connection, new: bool) -> Result<()> {
         }
         if current < 4 {
             tx.execute_batch(include_str!("migrations/004_files.sql"))?;
+        }
+        if current < 5 {
+            tx.execute_batch(include_str!("migrations/005_handoffs.sql"))?;
         }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;

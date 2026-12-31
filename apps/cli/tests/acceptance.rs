@@ -63,3 +63,40 @@ fn local_workflow() {
     }
     assert!(fs::metadata(&backup).unwrap().len() > 0);
 }
+
+#[test]
+fn explicitly_confirmed_context_is_only_suppressed_when_requested() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = dir.path().join("library");
+    let run = |args: &[&str]| call(&vault, args);
+    run(&["init"]);
+    run(&["project", "Madar"]);
+    run(&[
+        "import",
+        "--project",
+        "1",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/madar.json"),
+    ]);
+    let args = ["context", "--project", "1", "--destination", "draft-01"];
+    let review = run(&args);
+    let code = review["review"].as_str().unwrap();
+    let mut confirm = args.to_vec();
+    confirm.extend(["--confirm-shared", code]);
+    assert_eq!(run(&confirm)["confirmed"], true);
+    let mut delta = args.to_vec();
+    delta.push("--retained");
+    assert_eq!(run(&delta)["text"], "");
+    assert_eq!(run(&args)["text"], review["text"]);
+    assert!(
+        run(&[
+            "clear-handoffs",
+            "--project",
+            "1",
+            "--destination",
+            "draft-01"
+        ])["cleared"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+}

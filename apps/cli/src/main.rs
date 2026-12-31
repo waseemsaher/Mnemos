@@ -71,14 +71,12 @@ struct Claim {
 impl Claim {
     fn request(self, mut req: Value) -> Result<Value> {
         ensure!(
-            self.path.symlink_metadata()?.is_file(),
-            "Select a regular note file"
+            !mnemos_importers::protected_path(&self.path),
+            "Choose an ordinary text note"
         );
-        let mut text = String::new();
-        std::fs::File::open(self.path)?
-            .take(32769)
-            .read_to_string(&mut text)?;
-        ensure!(text.len() <= 32768, "Note exceeds 32 KiB");
+        let text = String::from_utf8(mnemos_importers::read_attachment_limited(
+            &self.path, 32768,
+        )?)?;
         let fields = json!({"kind":self.kind,"status":self.status,"pinned":self.pinned,"content":text,
             "sensitive":!self.shareable,"confidence":self.confidence,"expires":self.expires,"tags":self.tags});
         req.as_object_mut()
@@ -171,6 +169,25 @@ enum Command {
         level: u8,
         #[arg(long)]
         exclude: Vec<i64>,
+        /// Local alias for a destination conversation. No network access
+        #[arg(long)]
+        destination: Option<String>,
+        /// You verified the destination still has earlier excerpts
+        #[arg(long, requires = "destination")]
+        retained: bool,
+        /// Remember confirmed excerpts for 1–1440 minutes, default 60
+        #[arg(long, requires = "destination")]
+        valid_minutes: Option<u32>,
+        /// Confirm you shared the exact unchanged preview with this review code
+        #[arg(long, requires = "destination")]
+        confirm_shared: Option<String>,
+    },
+    /// Forget previous excerpt confirmations for this local alias
+    ClearHandoffs {
+        #[arg(long)]
+        project: i64,
+        #[arg(long)]
+        destination: String,
     },
     Move {
         conversation: i64,
@@ -417,9 +434,22 @@ fn run(cli: Cli) -> Result<Value> {
             budget,
             level,
             exclude,
+            destination,
+            retained,
+            valid_minutes,
+            confirm_shared,
         } => {
-            json!({"op":"context","project":project,"query":query,"conversation":conversation,"budget":budget,"level":level,"exclude":exclude})
+            if let Some(destination) = destination {
+                json!({"op":"handoff","project":project,"query":query,"conversation":conversation,"budget":budget,"level":level,"exclude":exclude,
+                    "destination":destination,"retained":retained,"valid_minutes":valid_minutes,"confirm_shared":confirm_shared})
+            } else {
+                json!({"op":"context","project":project,"query":query,"conversation":conversation,"budget":budget,"level":level,"exclude":exclude})
+            }
         }
+        ClearHandoffs {
+            project,
+            destination,
+        } => json!({"op":"clear_handoffs","project":project,"destination":destination}),
         Move {
             conversation,
             project,

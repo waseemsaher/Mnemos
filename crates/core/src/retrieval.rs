@@ -15,17 +15,36 @@ pub fn looks_sensitive(s: &str) -> bool {
     SENSITIVE.is_match(s)
 }
 
+fn fold(c: char) -> Option<char> {
+    match c {
+        'آ' | 'أ' | 'إ' | 'ٱ' => Some('ا'),
+        'ى' => Some('ي'),
+        'ـ' | '\u{064b}'..='\u{065f}' | '\u{0670}' => None,
+        c => Some(c),
+    }
+}
+
 /// Normalize only for retrieval, never mutate the stored transcript.
 pub(crate) fn normalize(text: &str) -> String {
     text.chars()
-        .filter_map(|c| match c {
-            'آ' | 'أ' | 'إ' | 'ٱ' => Some('ا'),
-            'ى' => Some('ي'),
-            'ـ' | '\u{064b}'..='\u{065f}' | '\u{0670}' => None,
-            c => Some(c),
-        })
+        .filter_map(fold)
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+// Normalization removes diacritics and can expand a character during case folding.
+// Walk the original string without allocating a per-character position map.
+fn original_position(text: &str, byte: usize) -> usize {
+    let mut normalized = 0;
+    for (n, c) in text.chars().enumerate() {
+        if let Some(c) = fold(c) {
+            normalized += c.to_lowercase().map(char::len_utf8).sum::<usize>();
+            if normalized > byte {
+                return n;
+            }
+        }
+    }
+    0
 }
 
 fn terms(q: &str) -> Vec<String> {
@@ -74,7 +93,7 @@ fn excerpt(text: &str, words: &[String], max: usize) -> String {
             .filter_map(|w| lower.find(w))
             .min()
             .unwrap_or_default();
-        lower[..byte].chars().count().saturating_sub(max / 4)
+        original_position(text, byte).saturating_sub(max / 4)
     };
     let mut chars = text.chars().skip(offset);
     let mut s = String::new();
@@ -179,6 +198,14 @@ fn scoped_ranked(
         client,
         s.kind
     ])?;
+    struct Candidate {
+        id: i64,
+        exact: bool,
+        pinned: bool,
+        confirmed: bool,
+        score: f64,
+    }
+    let exact = normalize(s.query.unwrap_or_default().trim());
     let mut items = Vec::new();
     let mut index = Connection::open_in_memory()?;
     index.execute_batch(
@@ -196,7 +223,13 @@ fn scoped_ranked(
                 row.get_ref(3)?.as_str()?
             ));
             let body = normalize(row.get_ref(1)?.as_str()?);
-            items.push((id, row.get::<_, bool>(4)?, row.get::<_, bool>(5)?, 0.0_f64));
+            items.push(Candidate {
+                id,
+                exact: body.contains(&exact) || title.contains(&exact),
+                pinned: row.get(4)?,
+                confirmed: row.get(5)?,
+                score: 0.0,
+            });
             write.execute(params![items.len() as i64, body, title])?;
         }
     }
@@ -206,17 +239,19 @@ fn scoped_ranked(
     let mut rows = scores.query([expression])?;
     while let Some(row) = rows.next()? {
         let n = row.get::<_, u32>(0)? as usize;
-        items[n - 1].3 = row.get(1)?;
+        items[n - 1].score = row.get(1)?;
     }
     items.sort_unstable_by(|a, b| {
-        b.1.cmp(&a.1)
-            .then_with(|| a.3.total_cmp(&b.3))
-            .then_with(|| b.2.cmp(&a.2))
-            .then_with(|| b.0.cmp(&a.0))
+        b.exact
+            .cmp(&a.exact)
+            .then_with(|| b.pinned.cmp(&a.pinned))
+            .then_with(|| a.score.total_cmp(&b.score))
+            .then_with(|| b.confirmed.cmp(&a.confirmed))
+            .then_with(|| b.id.cmp(&a.id))
     });
     Ok(items
         .into_iter()
-        .map(|item| item.0)
+        .map(|item| item.id)
         .take(s.limit as usize)
         .collect())
 }
@@ -226,7 +261,7 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
         return scoped_ranked(db, s, expression, client);
     }
     let mut select=String::from(
-        "SELECT i.rowid AS id, bm25(share_idx,1,2) AS score FROM share_idx i
+        "SELECT i.rowid AS id, bm25(share_idx,1,2) AS score,coalesce(x.pinned,0) AS pinned FROM share_idx i
          CROSS JOIN messages m ON m.id=i.rowid CROSS JOIN conversations c ON c.id=m.conversation
          LEFT JOIN memories x ON x.id=c.id
          WHERE share_idx MATCH ?1 AND c.sensitive=0
@@ -235,14 +270,15 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
          AND (?3 IS NULL OR c.id=?3) AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)");
     if !s.shareable_only {
         select.push_str(
-            " UNION ALL SELECT i.rowid AS id,bm25(local_idx,1,2) AS score FROM local_idx i
+            " UNION ALL SELECT i.rowid AS id,bm25(local_idx,1,2) AS score,coalesce(x.pinned,0) AS pinned FROM local_idx i
               CROSS JOIN messages m ON m.id=i.rowid CROSS JOIN conversations c ON c.id=m.conversation
+              LEFT JOIN memories x ON x.id=c.id
               WHERE local_idx MATCH ?1 AND c.sensitive=1 AND (?2 IS NULL OR c.project=?2)
               AND (?3 IS NULL OR c.id=?3) AND (?4 IS NULL OR c.source=?4 COLLATE NOCASE) AND (?5 IS NULL OR c.updated>=?5)");
     }
     let sql = format!(
         "WITH recent AS MATERIALIZED ({select} ORDER BY id DESC LIMIT ?6 OFFSET ?7)
-        SELECT id FROM recent ORDER BY score,id DESC LIMIT ?8 OFFSET ?9"
+        SELECT id FROM recent ORDER BY score,pinned DESC,id DESC LIMIT ?8 OFFSET ?9"
     );
     let mut stmt = db.prepare_cached(&sql)?;
     let mut result = Vec::new();
@@ -402,6 +438,21 @@ impl Vault {
         level: u8,
         exclude: &[i64],
     ) -> Result<Value> {
+        self.build_context(selection, budget, level, exclude, None)
+    }
+    pub(crate) fn build_context(
+        &self,
+        selection: Selection<'_>,
+        budget: u32,
+        level: u8,
+        exclude: &[i64],
+        mut delta: Option<&mut crate::handoff::Delivery>,
+    ) -> Result<Value> {
+        let _snapshot = if self.db.is_autocommit() {
+            Some(self.db.unchecked_transaction()?)
+        } else {
+            None
+        };
         let project = selection.project.context("Choose a project")?;
         ensure!(
             (1..=5000).contains(&budget) && level <= 4,
@@ -465,6 +516,11 @@ impl Vault {
                     }
                     end /= 2;
                 }
+            }
+            if let Some(ref mut delivery) = delta
+                && delivery.covered(&hit, &quote)?
+            {
+                continue;
             }
             text.push_str(&prefix);
             text.push_str(&marker);

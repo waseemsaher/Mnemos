@@ -489,6 +489,7 @@ dependencies = [
  "anyhow",
  "clap",
  "mnemos-core",
+ "mnemos-importers",
  "rpassword",
  "serde_json",
  "tempfile",
