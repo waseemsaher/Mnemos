@@ -30,7 +30,7 @@ These commands unlock the vault and **only print a preview**. Inspect `post.targ
 target/release/mnemos-local summarize --project 1 --model writer:small --budget 500 --approve "$APPROVAL"
 ```
 
-The SHA-256 digest binds the operation, project, selected sources, model, destination and serialized request body. It detects changed inputs. It is reusable for identical requests and cannot authenticate the runtime. Permissions are rechecked before contacting the runtime, before sending content and before displaying the result. A concurrent change can still occur after transmission starts. Sent data cannot be recalled.
+The SHA-256 digest binds the operation, project, privacy profile, selected sources, model, destination and serialized request body. Check the displayed `profile` as well as the request. A different profile requires a fresh review even if the selected text is unchanged. The digest is reusable for identical requests and cannot authenticate the runtime. The client checks the profile and permissions before contacting the runtime, again before sending content and once more before displaying the result. A concurrent change can still occur after a check. Sent data cannot be recalled.
 
 Each operation prompts for the vault passphrase. Use `--vault PATH` to select another account. A trusted pipe can supply one passphrase line via `--passphrase-stdin`. To avoid shell history for questions, keywords or a `--focus` filter, use `-` for that value and provide the next line on stdin. A question comes before an optional focus line. Keep the passphrase out of command arguments and environment variables.
 

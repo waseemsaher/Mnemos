@@ -103,6 +103,7 @@ enum Selection {
 
 pub struct Plan<'a> {
     project: i64,
+    profile: String,
     task: Task,
     provider: &'a dyn LocalProvider,
     selection: Selection,
@@ -162,7 +163,12 @@ impl<'a> Plan<'a> {
         task: Task,
         provider: &'a dyn LocalProvider,
     ) -> Result<Self> {
+        let profile = vault.privacy_profile()?;
         let selection = select(vault, project, &task)?;
+        ensure!(
+            vault.privacy_profile()? == profile,
+            "Privacy profile changed. Prepare a new preview"
+        );
         let transfer = match (&selection, &task) {
             (Selection::Search(pool), Task::Search { query, .. }) =>
                 provider.embedding_request(&pool.inputs(query)),
@@ -182,7 +188,7 @@ impl<'a> Plan<'a> {
         );
         // Bind user approval to the model, exact HTTP target and body, task,
         // source references, and local scope. This digest is not a credential.
-        let checked = serde_json::to_vec(&(project, &task, &selection, &transfer))?;
+        let checked = serde_json::to_vec(&(project, &profile, &task, &selection, &transfer))?;
         let mut approval = String::with_capacity(64);
         for b in Sha256::digest(checked) {
             use std::fmt::Write;
@@ -190,6 +196,7 @@ impl<'a> Plan<'a> {
         }
         Ok(Self {
             project,
+            profile,
             task,
             provider,
             selection,
@@ -204,14 +211,15 @@ impl<'a> Plan<'a> {
             Selection::Search(pool) => pool.references(),
         };
         json!({
-            "status":"preview", "project":self.project, "post":self.transfer,
+            "status":"preview", "project":self.project, "profile":self.profile, "post":self.transfer,
             "sources":sources, "approval":self.approval, "network_requests":0
         })
     }
 
     fn recheck(&self, vault: &mut Vault) -> Result<()> {
         ensure!(
-            select(vault, self.project, &self.task)? == self.selection,
+            select(vault, self.project, &self.task)? == self.selection
+                && vault.privacy_profile()? == self.profile,
             "Selected data changed. Review a new preview"
         );
         Ok(())

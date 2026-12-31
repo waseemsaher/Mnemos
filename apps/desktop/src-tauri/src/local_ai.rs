@@ -182,15 +182,8 @@ impl LocalProvider for Guarded<'_> {
     }
 }
 
-fn privacy(vault: &mut Vault) -> Reply<Value> {
-    let stats = vault
-        .execute(json!({"op":"stats"}))
-        .map_err(|_| "unavailable")?;
-    stats
-        .get("privacy")
-        .filter(|s| s.is_string())
-        .cloned()
-        .ok_or("unavailable")
+fn privacy(vault: &Vault) -> Reply<String> {
+    vault.privacy_profile().map_err(|_| "unavailable")
 }
 
 pub fn dispatch(
@@ -238,7 +231,6 @@ pub fn dispatch(
         // switch between this representation and a decoded text view.
         data["wire"] =
             Value::String(serde_json::to_string(&data["post"]["body"]).map_err(|_| "invalid")?);
-        data["profile"] = privacy(vault)?;
         data["mode"] = json!(mode);
         Ok(data)
     })?;

@@ -97,6 +97,11 @@ fn supported(kind: &str) -> bool {
 }
 
 impl Vault {
+    /// Read only the current profile when checking consent for an owner action.
+    pub fn privacy_profile(&self) -> Result<String> {
+        mode(&self.db)
+    }
+
     pub(crate) fn permit(
         &self,
         project: i64,
