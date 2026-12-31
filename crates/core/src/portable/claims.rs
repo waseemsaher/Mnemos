@@ -128,11 +128,9 @@ impl Bundle {
                 || local.fields.tags != c.fields.tags
                 || local.fields.confidence != c.fields.confidence
                 || local.fields.pinned != c.fields.pinned;
-            // Keep local edits. A private or differently scoped copy must not
-            // make a claim eligible for sharing by way of duplicate detection.
-            if c.fields.sensitive || conflict {
-                memory::restrict(db, id)?;
-            }
+            // Portable packages omit client exclusions. Even an identical
+            // public claim requires fresh review in the destination vault.
+            memory::restrict(db, id)?;
             return Ok(Outcome::Duplicate { conflict });
         }
         let mut fields = c.fields;

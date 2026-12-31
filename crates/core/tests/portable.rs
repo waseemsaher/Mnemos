@@ -710,3 +710,42 @@ fn reconstruction_cannot_use_a_subfolder_of_private() -> Result<()> {
     assert_eq!(destination.execute(json!({"op":"stats"}))?["projects"], 0);
     Ok(())
 }
+
+#[test]
+fn duplicate_public_memory_requires_fresh_review_even_without_a_source() -> Result<()> {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let mut source = Vault::create(&root.join("source.vault"), PASS)?;
+    let mut destination = Vault::create(&root.join("destination.vault"), PASS)?;
+    let preference = claim("preference", "confirmed", "FictionalLayout", None);
+    for vault in [&mut source, &mut destination] {
+        vault.execute(json!({"op":"project","name":"Atlas"}))?;
+        vault.execute(preference.clone())?;
+    }
+    let search = json!({"op":"search","project":1,"query":"FictionalLayout"});
+    let context = json!({"op":"context","project":1});
+    assert_eq!(
+        destination.execute_as("browser", search.clone())?[0]["sensitive"],
+        false
+    );
+
+    let path = root.join("portable.zip");
+    package(&mut source, &path, "full")?;
+    let import = json!({"op":"import_portable","path":path});
+    for _ in 0..2 {
+        let report = destination.execute(import.clone())?;
+        assert_eq!(report["duplicates"], 1);
+        assert_eq!(report["conflicts"], 0);
+        let local = destination.execute(json!({"op":"memory","id":1}))?;
+        assert_eq!(local["sensitive"], true);
+        assert_eq!(local["version"], 2);
+        assert_eq!(local["content"], preference["content"]);
+        assert_eq!(local["status"], preference["status"]);
+        for client in ["browser", "local-ai"] {
+            assert_eq!(destination.execute_as(client, search.clone())?, json!([]));
+            assert_eq!(destination.execute_as(client, context.clone())?["text"], "");
+        }
+    }
+    destination.execute(json!({"op":"verify"}))?;
+    Ok(())
+}
