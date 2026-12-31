@@ -1,0 +1,725 @@
+MNEMOS PROJECT HANDOFF
+Prepared on 31 December 2026
+
+1. CURRENT RESULT
+
+Mnemos is an encrypted local application for importing, organizing, searching
+and preparing reviewed context from conversations, files and explicit memories.
+It has a Rust core and CLI, a Tauri desktop, Chromium and Firefox extensions,
+a native messaging host, an optional local AI client and an opt-in MCP server.
+
+The current developer preview is 0.2.0-alpha.1. It is an alpha, with a working
+and tested Linux preview. There is no stable release.
+
+Project directory
+/path/to/Mnemos
+
+GitHub repository
+https://github.com/waseemsaher/Mnemos
+
+Current branch
+main
+
+Verified build source revision (main may include later documentation)
+b53cbc27360bb2a43246234475fddcca6c6b8623
+
+The working tree was clean before preparing the public handoff. Current tracked
+source is on GitHub. There are no local-only tracked code changes at this
+revision. Build outputs, test environments and this handoff are separate local
+files. The earlier published release is v0.1.0-alpha.1. The current Linux prerelease
+is v0.2.0-alpha.1, built from b53cbc2.
+
+2. PROJECT CONTINUATION
+
+Work continued on the existing Mnemos project through a verified Linux desktop
+preview, privacy and recovery fixes, and complete online verification. This
+public handoff describes the project and the reproducible development work.
+
+3. WHAT EXISTS ON GITHUB
+
+The main branch contains the current source, tests, lockfiles, documentation,
+synthetic examples, benchmark records, license information and GitHub Actions
+workflow. All 229 tracked files are represented in the source archive for this
+revision. The tracked root workspace and desktop workspace are separate.
+
+Source layout
+- apps/cli                 Command-line application.
+- apps/desktop             Desktop frontend and tests.
+- apps/desktop/src-tauri   Rust desktop host with its own Cargo.lock.
+- apps/extension           Chromium and Firefox extension source and tests.
+- crates/core              Encrypted vault, search, permissions and memory.
+- crates/importers         Conversation, file and archive readers.
+- crates/native-messaging  Browser host.
+- crates/mcp               Scoped stdio MCP integration.
+- crates/providers         Optional local inference integration.
+- scripts/linux            Build, staging, installer and isolated checks.
+- docs                     Architecture, guides, state and limitations.
+- examples                 Fictional examples for evaluation.
+- .github/workflows        Continuous integration.
+
+Successful CI for the current revision
+https://github.com/waseemsaher/Mnemos/actions/runs/53016475037
+
+All six jobs passed. These cover Rust on Linux, Windows and macOS, Linux
+desktop, extension and audit checks. Passing Windows and macOS Rust CI does
+not establish that the desktop GUI or installer works on those platforms.
+
+The earlier run for 6168cb3 failed on a Windows transcript fixture line ending.
+That issue was corrected in 4e947af and the current run passed.
+
+Public releases
+https://github.com/waseemsaher/Mnemos/releases
+
+The published v0.1.0-alpha.1 prerelease contains an earlier Linux CLI/native
+host archive, source archive and SHA256SUMS. It predates this desktop preview.
+The verified 0.2 Linux executable archive is published as v0.2.0-alpha.1.
+See https://github.com/waseemsaher/Mnemos/releases/tag/v0.2.0-alpha.1
+The source being on main and a downloadable release are different states.
+
+
+4. WHAT EXISTS LOCALLY
+
+Latest extracted, verified preview
+/path/to/Mnemos/target/preview-b53cbc27360b
+
+Earlier extracted preview, preserved separately
+/path/to/Mnemos/target/preview
+This is the older 6168cb3 build. Select by revision because both previews use
+the same 0.2.0-alpha.1 version label.
+
+Latest build output directory
+/path/to/Mnemos/target/packages/Mnemos-0.2.0-alpha.1-b53cbc27360b
+
+Its files
+- Mnemos-0.2.0-alpha.1-linux-x86_64.tar.gz
+- Mnemos-0.2.0-alpha.1-source.tar.gz
+- REVISION
+- SHA256SUMS
+- REVIEW.md
+- VERIFICATION.json
+- Mnemos-b53cbc27360b.bundle
+- COMMITS.txt
+- CHANGED-FILES.txt
+- LOCAL-SHA256SUMS
+
+The Git bundle contains the full main branch history and can restore a checkout
+without GitHub. A fresh clone and Git integrity check passed. The two manifests
+cover the release archives and the extra local review files separately.
+
+Older package directories also exist for revisions 140db1edb34d and
+6168cb3297c3. Their reports describe earlier results. Use the b53cbc2 report for
+current acceptance results, including checks previously blocked by the sandbox.
+
+Each current preview includes five executable programs
+- bin/mnemos              CLI.
+- bin/mnemos-desktop      Desktop, built in Lightweight mode.
+- bin/mnemos-native       Browser native messaging host.
+- bin/mnemos-local        Optional local provider client.
+- bin/mnemos-mcp          MCP server.
+
+It also includes browser builds, offline guides, examples, licenses, notices,
+checksums, install.sh and uninstall.sh.
+
+Local developer state
+- .dev/env selects the project-local Rust toolchain and utility paths.
+- .dev/online contains the latest private test logs, fixtures and measurements.
+- .dev/rc2 and .dev/continuation contain earlier local verification work.
+- target/linux-package contains the cached package build outputs.
+- node_modules, frontend dist directories and Cargo target directories are
+  generated developer dependencies or outputs.
+
+.dev, target, node_modules and dist are excluded by Git ignore rules. They are
+not reproduced by cloning GitHub. Real vaults and credentials must remain out
+of version control. The original machine-specific handoff remains local. This public copy is
+docs/PROJECT_HANDOFF.txt and is also included with the release.
+
+5. COMPLETED FEATURES AND FIXES
+
+Storage and retrieval
+- SQLCipher-backed encrypted vault and project organization.
+- Conversation and managed attachment imports with search and provenance.
+- Explicit memories with revisions, expiration and source attribution.
+- Arabic and English retrieval, aliases and project-scoped search.
+- Bounded context with source references, budgets and exclusions.
+- Faster broad-term retrieval with equivalent-result tests and measurements.
+
+Sharing and privacy
+- Reviewed handoffs with per-chat confirmation and retained-excerpt choices.
+- Draft checks for private text and hidden direction controls.
+- Permission checks per integration, project, record and category.
+- Privacy profiles, lock/expiry behavior, cancellation and revocation handling.
+- Browser host session expiration even when output is blocked.
+- Duplicate imported memories require fresh sharing approval.
+- Recognized credential paths rejected before file or archive-entry reads.
+- Schema 6 upgrade reclassifies recognized credential-bearing records before
+  sharing and retains owner access to private originals.
+- Upgrade rollback and old-data migration tests.
+
+Desktop and browser
+- Native Tauri desktop with search, import, projects, privacy, backup and restore.
+- Arabic interface and right-to-left checks, local fonts and keyboard workflows.
+- Bilingual browser popup, recent projects on demand, explicit capture/review,
+  native host connection and live permission feedback.
+- Optional desktop local AI build with explicit native confirmation.
+
+Portability and packaging
+- Encrypted snapshots and restore to a fresh destination.
+- Full, lightweight and context portable archives, incremental export and
+  reconstruction, and checksummed split volumes.
+- Timestamped text chat import with explicit speakers and sensitive defaults.
+- User-level Linux package, integrity verification, removal and preservation.
+- Package built from a clean committed revision with source and offline guides.
+- Recovery checks for six interrupted write operations.
+
+6. HOW TO RUN THE FINISHED LINUX PREVIEW
+
+Open a terminal in your ordinary desktop login and run
+
+  cd /path/to/Mnemos
+  ./target/preview-b53cbc27360b/bin/mnemos-desktop
+
+The prebuilt desktop does not require npm, a development server, an API key or
+a model to start. It requires compatible system GTK 3, WebKitGTK 4.1, OpenSSL
+and other linked libraries. If libraries are incompatible, build from source
+using docs/INSTALL.md and docs/desktop/README.md. Do not substitute incompatible
+library versions.
+
+For a first evaluation
+1. Choose New vault and a fresh file location. Save the passphrase securely.
+2. Create a project.
+3. Import target/preview-b53cbc27360b/examples/madar.json as JSON.
+4. Search for SQLite or Arabic text from the sample.
+5. Review prepared context and its source references before copying it.
+6. Save an encrypted snapshot in Backups.
+7. Lock, restore that snapshot to a new location and run Verify.
+
+The application's passphrase has no reset or recovery backdoor.
+
+CLI evaluation with fictional material, using a fresh directory
+
+  cd /path/to/Mnemos
+  CLI="$PWD/target/preview-b53cbc27360b/bin/mnemos"
+  DEMO_DIR=$(mktemp -d)
+  "$CLI" --vault "$DEMO_DIR/demo.vault" init
+  "$CLI" --vault "$DEMO_DIR/demo.vault" project Madar
+  "$CLI" --vault "$DEMO_DIR/demo.vault" import --project 1 examples/madar.json
+  "$CLI" --vault "$DEMO_DIR/demo.vault" search SQLite
+  "$CLI" --vault "$DEMO_DIR/demo.vault" context --project 1 --query SQLite
+  "$CLI" --vault "$DEMO_DIR/demo.vault" backup "$DEMO_DIR/snapshot"
+  "$CLI" --vault "$DEMO_DIR/restored.vault" restore "$DEMO_DIR/snapshot"
+  "$CLI" --vault "$DEMO_DIR/restored.vault" verify
+
+Enter the same passphrase at each prompt. Those commands create only demo data.
+Inspect the app's --help and command --help for additional options.
+
+7. OPTIONAL INSTALLATION AND BROWSER SETUP
+
+Installation is optional. The verification used disposable homes and did not
+install the application into your actual home. To choose a persistent install,
+first verify both checksum manifests in the latest package directory. Then
+run these commands as your ordinary user, without sudo
+
+  cd /path/to/Mnemos/target/preview-b53cbc27360b
+  sha256sum --check --strict SHA256SUMS
+  ./install.sh --desktop-entry
+
+Read docs/installation/linux.md before replacing an existing installation.
+The default installation location is ~/.local/lib/mnemos/0.2.0-alpha.1 with
+launchers in ~/.local/bin. The matching uninstaller is supplied. Integrations
+need separate activation.
+
+For an optional Chromium connection after full installation, with Node.js
+available for the helper
+
+  release="$HOME/.local/lib/mnemos/0.2.0-alpha.1"
+  node "$release/extension/scripts/register.mjs" chromium "$release/bin/mnemos-native"
+
+Load that installation's extension/chromium directory using Load unpacked in
+chrome://extensions. For Firefox follow docs/extension/README.md, select the
+firefox registration argument and load the matching Firefox manifest as a
+temporary add-on through about:debugging. Temporary Firefox loading ends at
+restart. The browser popup uses the default vault, so a custom CLI or desktop
+vault path does not switch the browser host to that path.
+
+Native host, extension and CLI should come from the same revision. The browser
+does not automatically capture an account's history or inject context into a
+website. Capture, review and transfer are explicit user actions.
+
+MCP setup is documented in docs/mcp/README.md. Local AI setup is in
+docs/providers/README.md. These are optional. No model was installed, no live
+provider was contacted for application testing and no personal keyring was
+provisioned. Local AI quality and a specific external MCP client still need
+separate validation.
+
+8. HOW TO BUILD FROM SOURCE
+
+On this machine, from the checkout
+
+  cd /path/to/Mnemos
+  source .dev/env
+  cargo build --workspace --locked
+  cd apps/desktop
+  npm ci --ignore-scripts
+  npm run tauri build -- --no-bundle -- --locked
+
+The normal desktop output is
+/path/to/Mnemos/apps/desktop/src-tauri/target/release/mnemos-desktop
+A custom CARGO_TARGET_DIR changes that path. The package builder uses its own
+cache and output paths.
+
+For a clean machine, clone https://github.com/waseemsaher/Mnemos.git and install
+Rust, a C/C++ build toolchain, pkg-config, OpenSSL, Node.js and npm. The Linux
+desktop additionally requires GTK 3, WebKitGTK 4.1 and librsvg development
+packages. Follow docs/INSTALL.md and docs/desktop/README.md for the actual
+platform. The .dev/env file is specific to this existing checkout and is not
+part of a new clone. Use its normal Rust installation there.
+
+An optional desktop build with local AI uses the documented --features local-ai
+Tauri option. The distributed preview here uses the default Lightweight build.
+
+Build the browser source separately
+
+  cd /path/to/Mnemos/apps/extension
+  npm ci --ignore-scripts
+  npm run build
+
+Build a Linux package from a clean committed revision
+
+  cd /path/to/Mnemos
+  source .dev/env
+  scripts/linux/package.sh
+
+The builder requires its documented tools, including cargo-about, gitleaks,
+Python, npm, jq and checksumming tools. It refuses to replace an already
+packaged revision. --offline is available when all dependencies are cached.
+See docs/installation/linux.md for the complete release procedure.
+
+9. VERIFICATION COMPLETED
+
+These results refer to b53cbc2. The detailed machine-readable evidence is
+VERIFICATION.json in the latest package directory. Tests used fictional data,
+temporary vaults and isolated browser/desktop profiles.
+
+- Formatting and strict Clippy passed for the relevant Rust workspaces.
+- All 122 root Rust tests passed, including seven loopback HTTP fixtures.
+- Desktop Rust passed 11 default and 15 local AI tests. The additional ignored
+  bridge entry point was invoked through the renderer suite.
+- All 20 renderer workflows passed in Chromium 159 and again in Firefox 162.0.1.
+- All six extension unit tests passed.
+- Real Chromium and Firefox extension/native host workflows passed.
+- Both compiled popup builds passed additional simulated-port checks using
+  the real native host.
+- All 97 package checksum entries passed. The source archive matched every
+  tracked file's content and executable mode.
+- 52 installer checks passed, including rejection, reinstallation, preservation
+  and removal. Both extracted and installed native desktops passed Wayland
+  clipboard, revocation, GTK backup picker and fresh restore checks.
+- Schema 5 to 6 migration preserved owner access, withheld flagged content
+  from shared search/context and preserved safe bilingual text.
+- The pre-upgrade backup stayed byte-identical and could be restored separately
+  by both old and new binaries.
+- Six interrupted writes recovered with source and previous data preserved.
+- Full, lightweight, context and incremental portable round trips passed.
+- A 507,600,069-byte fictional ZIP imported 308 files and 62 messages. Repeated
+  import, verification, encrypted backup and restoration passed.
+- strace observed no Internet socket activity in the normal CLI workflow.
+- Official Python MCP SDK 2.4.1 passed search and context tests over stdio using
+  protocol versions 2026-07-28 and 2025-11-25.
+- Both npm audits returned zero vulnerabilities at the time of testing.
+- npm registry signatures verified for 60 desktop and three extension packages.
+- License metadata covered 127 desktop and 23 extension lock entries.
+- Both Rust dependency advisory, license and origin checks passed. The root
+  check warned about duplicate versions of sqlcipher-src, syn, windows-link
+  and windows-sys. Those warnings are recorded in the verification evidence.
+- Gitleaks scanned all 46 commits in the then-current history without leaks.
+- A complete Git bundle was independently cloned and checked.
+
+Earlier sandbox errors prevented loopback sockets, browser operations, tracing
+and installation in the original checks. Network and runtime access later
+allowed these checks to complete. Reports for old builds retain their original
+limits and should not be mistaken for the latest result.
+
+Measurements on the reference Linux system
+- 20 isolated desktop launches, with median visible form time 381.919 ms and
+  p95 392.279 ms.
+- Five ten-second idle samples, median whole-tree PSS about 201.883 MiB.
+- Six paired Chromium runs, 1,200 typing samples in each condition, p95
+  keydown-to-input 0.2 ms with and without the extension.
+- Synthetic 484 MiB archive import 2.790 s, repeat import 0.655 s, verify
+  2.255 s, backup 5.294 s and restore 2.701 s in the latest run.
+
+These measurements used the documented Ryzen 5 5625U Linux environment and
+synthetic workloads. They do not certify physical 4 GB hardware or all devices.
+
+10. UPGRADE AND RECOVERY NOTES
+
+Current database schema is 6. Before opening an existing older vault, close
+older clients and make and verify an encrypted snapshot with the older client.
+The new client upgrades on unlock. Older programs cannot reopen the upgraded
+vault. To downgrade, restore the older snapshot to a new location with the older
+version. Keep that snapshot and its passphrase separately protected.
+
+The upgrade rechecks previously shareable text. It keeps recognized sensitive
+records available to their owner and removes their availability to sharing.
+The detector can miss private material or flag harmless examples. Review text.
+Protected original file bytes may be omitted from portable archives. Use an
+encrypted snapshot for complete recovery. Plaintext exports and portable ZIPs,
+including split parts, need their own protection. Prior copied or exported text
+is not retroactively removed by a vault policy change.
+
+11. REMAINING WORK AND LIMITS
+
+The current build is unsigned and has no independent security audit. The 0.2 Linux preview is published as a prerelease. Windows/macOS GUI and packaging,
+ordinary Hyprland GUI behavior, full accessibility coverage and physical
+low-memory-device certification remain open. Store distribution, automatic
+updates, tray support and all platform-specific browser registration paths
+are not completed certifications.
+
+Real local inference, GPU behavior, live keyring integration and named external
+MCP clients still need appropriate isolated testing. No cloud sync or guaranteed
+provider retention control exists. Clipboard managers may retain copied text.
+A same-login process can access material an owner exposes. There is no general
+organization policy engine or forensic erasure guarantee.
+
+Archive readers use tested synthetic layouts. Real vendor formats can change.
+ZIP64, encrypted outer ZIP archives and general document extraction are not
+supported. Rare search terms within narrow scopes can still be expensive, and
+bounded excerpts can omit context. Token counts are estimates.
+
+Open GitHub issues observed during the latest work
+- #5 Review permission boundaries and retention.
+- #8 Verify migration, portable archives and missing originals.
+- #9 Publish reproducible scale and platform measurements.
+- #10 Complete release readiness review.
+
+Read docs/NEXT_STEPS.md and docs/KNOWN_ISSUES.md before further development.
+A useful next milestone is a reviewed public 0.2 Linux prerelease from an exact
+verified revision, followed by separate desktop validation on other platforms.
+Publishing a new release remains a separate action. Publication was explicitly authorized by the project owner.
+
+12. IMPORTANT DOCUMENTS AND RECOVERY COMMANDS
+
+All following project-relative documents are under /path/to/Mnemos
+- README.md                         Overview and quick start.
+- PRIVACY.md and SECURITY.md         Boundaries and upgrade guidance.
+- docs/PROJECT_STATE.md              Development record.
+- docs/NEXT_STEPS.md                 Continuation checklist.
+- docs/KNOWN_ISSUES.md               Current limitations.
+- docs/DECISIONS.md                  Design choices.
+- docs/DEVELOPMENT.md                Development checks.
+- docs/INSTALL.md                   Build prerequisites.
+- docs/installation/linux.md        Package installation and verification.
+- docs/desktop/README.md            Desktop guide.
+- docs/extension/README.md          Browser guide.
+- docs/CONTEXT.md                    Reviewed context handoffs.
+- docs/PERMISSIONS.md                Client permissions.
+- docs/MEMORY.md                     Explicit memory.
+- docs/importers/README.md           Supported input formats.
+- docs/portable/README.md            Portable exports and recovery.
+- docs/mcp/README.md                 MCP setup.
+- docs/providers/README.md           Optional local provider setup.
+- docs/BENCHMARKS.md                 Retrieval measurement records.
+- docs/benchmarks/desktop.md         Desktop measurement method.
+
+The latest local REVIEW.md and VERIFICATION.json add the final online checks
+that are newer than some tracked development narrative. No code changes were
+needed in that last verification pass.
+
+Verify the archived build and the additional review files
+
+  cd /path/to/Mnemos/target/packages/Mnemos-0.2.0-alpha.1-b53cbc27360b
+  sha256sum --check --strict SHA256SUMS
+  sha256sum --check --strict LOCAL-SHA256SUMS
+  git bundle verify Mnemos-b53cbc27360b.bundle
+
+Restore source from the local bundle into a NEW directory
+
+  git clone /path/to/Mnemos/target/packages/Mnemos-0.2.0-alpha.1-b53cbc27360b/Mnemos-b53cbc27360b.bundle /path/to/new-mnemos-checkout
+
+Source recovery does not restore vaults or dependency caches. Preserve your
+own encrypted snapshots and passphrase separately.
+
+Check current source synchronization and CI again when continuing
+
+  cd /path/to/Mnemos
+  git status --short --branch
+  git fetch origin
+  git log --oneline --left-right HEAD...origin/main
+  gh run list --limit 5
+
+An empty left/right log after a successful fetch means those two histories
+match. These are continuation instructions, not a promise that remote state
+will remain unchanged after this file was written.
+
+13. COMMITS IN THE RECENT CONTINUATION
+
+The following 24 commits run from bfb0746 to current main. Earlier milestones
+are described in docs/PROJECT_STATE.md and the full Git history.
+
+364612e feat(packaging): install verified Linux binaries per user and preserve data on removal
+6c92cf0 docs: record the 0.2 preview, trust boundaries and verification status
+7ec0f11 feat(context): track explicitly confirmed handoffs and improve bilingual ranking
+16f8c6b feat(extension): add Arabic UI, on-demand recents and live permission feedback
+9addafe test(perf): measure time to the visible Linux vault form and idle process tree
+65ecb20 feat(desktop): add opt-in local AI previews with native confirmation and offline renderer tests
+9301030 feat(desktop): confirm reviewed handoffs and skip retained excerpts per chat
+140db1e build(linux): package committed source and exercise real programs in a disposable home
+6d06c03 feat(import): read timestamped text chats with sensitive defaults and explicit speakers
+702cfdd fix(providers): bind approvals and runtime checks to the reviewed privacy profile
+c293b5e fix(privacy): check edited handoffs for private text and direction controls
+5a3dd74 build(linux): bundle offline guides and verify links and shared library resolution
+7216411 perf(search): skip prefix expansion when the current indexes have no longer matches
+edd34a6 fix(providers): reject explicit errors in local runtime preflight responses
+bbb64af test(extension): exercise both compiled popups with the native host over stdio
+6168cb3 docs: record the Linux preview workflows, verification limits and schema 5 benchmarks
+44938bc fix(extension): expire native sessions while a browser stalls on replies
+3c3eec8 fix(backup): require fresh approval for duplicate memories after portable import
+3dea618 fix(import): reject recognized credential paths before reading files and archive entries
+03b5ccd test(recovery): interrupt six Linux writers and verify rollback, preservation and retry
+4e947af test(import): generate LF and CRLF examples independently of checkout defaults
+8a15b5e fix(privacy): upgrade vaults to schema 6 and withhold credential-bearing records before sharing
+da13ca1 test(linux): verify installed WebKitGTK clipboard revocation and encrypted recovery in isolation
+b53cbc2 docs: explain private upgrades, native checks and measured Linux search performance
+
+14. EXACT ARCHIVE CHECKSUMS
+
+a7dc98766a28ac8042be2cb41e1cd9b0064ddbffac3198dbfef5c9bb21b68c9c  Mnemos-0.2.0-alpha.1-source.tar.gz
+ce60c7d6a0c04c2ac84a661ebc829f64ed4e025126ed3b218954d642026a75e2  Mnemos-0.2.0-alpha.1-linux-x86_64.tar.gz
+a355effb1ce4e40a980f97192792cdb7dad5706b636adf38fcf1f2a530640e60  REVISION
+
+15. COMPLETE TRACKED FILE INVENTORY
+
+Every path below exists in the current source tree and in GitHub main at the
+recorded revision. Generated local outputs are described in section 4.
+
+.github/ISSUE_TEMPLATE/bug.md
+.github/ISSUE_TEMPLATE/feature.md
+.github/pull_request_template.md
+.github/workflows/check.yml
+.gitignore
+AGENTS.md
+CHANGELOG.md
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+Cargo.lock
+Cargo.toml
+LICENSE
+PRIVACY.md
+README.md
+ROADMAP.md
+SECURITY.md
+apps/cli/Cargo.toml
+apps/cli/src/main.rs
+apps/cli/tests/acceptance.rs
+apps/desktop/.gitignore
+apps/desktop/.prettierrc.json
+apps/desktop/index.html
+apps/desktop/package-lock.json
+apps/desktop/package.json
+apps/desktop/playwright.config.ts
+apps/desktop/public/licenses/inter.txt
+apps/desktop/public/licenses/lucide-react.txt
+apps/desktop/public/licenses/noto-sans-arabic.txt
+apps/desktop/public/licenses/react-dom.txt
+apps/desktop/public/licenses/react.txt
+apps/desktop/public/licenses/scheduler.txt
+apps/desktop/public/licenses/tailwindcss.txt
+apps/desktop/public/licenses/tauri-api.txt
+apps/desktop/src-tauri/Cargo.lock
+apps/desktop/src-tauri/Cargo.toml
+apps/desktop/src-tauri/build.rs
+apps/desktop/src-tauri/capabilities/main.json
+apps/desktop/src-tauri/icons/128x128.png
+apps/desktop/src-tauri/icons/32x32.png
+apps/desktop/src-tauri/icons/icon.ico
+apps/desktop/src-tauri/icons/icon.png
+apps/desktop/src-tauri/src/access.rs
+apps/desktop/src-tauri/src/local_ai.rs
+apps/desktop/src-tauri/src/local_ai/fixture.rs
+apps/desktop/src-tauri/src/main.rs
+apps/desktop/src-tauri/src/preferences.rs
+apps/desktop/src-tauri/src/renderer_test.rs
+apps/desktop/src-tauri/src/session.rs
+apps/desktop/src-tauri/tauri.conf.json
+apps/desktop/src/Context.tsx
+apps/desktop/src/Dialogs.tsx
+apps/desktop/src/Handoff.tsx
+apps/desktop/src/Library.tsx
+apps/desktop/src/LocalAI.tsx
+apps/desktop/src/LockScreen.tsx
+apps/desktop/src/Mark.svg
+apps/desktop/src/Memory.tsx
+apps/desktop/src/Overview.tsx
+apps/desktop/src/Packages.tsx
+apps/desktop/src/Privacy.tsx
+apps/desktop/src/Settings.tsx
+apps/desktop/src/Workspace.tsx
+apps/desktop/src/format.ts
+apps/desktop/src/ipc.ts
+apps/desktop/src/local.ts
+apps/desktop/src/main.tsx
+apps/desktop/src/model.ts
+apps/desktop/src/state.tsx
+apps/desktop/src/styles.css
+apps/desktop/src/ui.tsx
+apps/desktop/tests/accessibility.spec.ts
+apps/desktop/tests/fixture.ts
+apps/desktop/tests/flows.spec.ts
+apps/desktop/tests/local-ai.spec.ts
+apps/desktop/tests/native-wayland.sh
+apps/desktop/tests/policy.spec.ts
+apps/desktop/tsconfig.json
+apps/desktop/vite.config.ts
+apps/extension/identifiers.json
+apps/extension/package-lock.json
+apps/extension/package.json
+apps/extension/scripts/benchmark.mjs
+apps/extension/scripts/build.mjs
+apps/extension/scripts/register.mjs
+apps/extension/src/adapters.ts
+apps/extension/src/draft.ts
+apps/extension/src/i18n.ts
+apps/extension/src/limits.ts
+apps/extension/src/native.ts
+apps/extension/src/popup.ts
+apps/extension/static/icon-128.png
+apps/extension/static/icon-16.png
+apps/extension/static/icon-32.png
+apps/extension/static/icon-48.png
+apps/extension/static/popup.css
+apps/extension/static/popup.html
+apps/extension/tests/chromium.mjs
+apps/extension/tests/extension.test.mjs
+apps/extension/tests/firefox-driver.js
+apps/extension/tests/firefox.mjs
+apps/extension/tests/owner.mjs
+apps/extension/tests/popup.mjs
+apps/extension/tsconfig.json
+crates/core/Cargo.toml
+crates/core/examples/measure.rs
+crates/core/src/api.rs
+crates/core/src/backup.rs
+crates/core/src/data.rs
+crates/core/src/handoff.rs
+crates/core/src/lib.rs
+crates/core/src/memory.rs
+crates/core/src/migrations/002_memories.sql
+crates/core/src/migrations/003_permissions.sql
+crates/core/src/migrations/004_files.sql
+crates/core/src/migrations/005_handoffs.sql
+crates/core/src/migrations/006_privacy.rs
+crates/core/src/portable.rs
+crates/core/src/portable/claims.rs
+crates/core/src/portable/read.rs
+crates/core/src/portable/volumes.rs
+crates/core/src/portable/write.rs
+crates/core/src/privacy.rs
+crates/core/src/retrieval.rs
+crates/core/src/schema.sql
+crates/core/src/storage.rs
+crates/core/tests/files.rs
+crates/core/tests/handoff.rs
+crates/core/tests/memory.rs
+crates/core/tests/portable.rs
+crates/core/tests/privacy.rs
+crates/core/tests/privacy_migration.rs
+crates/core/tests/retrieval_quality.rs
+crates/core/tests/roundtrip.rs
+crates/importers/Cargo.toml
+crates/importers/src/archive.rs
+crates/importers/src/json.rs
+crates/importers/src/lib.rs
+crates/importers/src/markdown.rs
+crates/importers/src/paths.rs
+crates/importers/src/providers.rs
+crates/importers/src/transcript.rs
+crates/importers/tests/archives.rs
+crates/importers/tests/fixtures/chatgpt.json
+crates/importers/tests/fixtures/claude.json
+crates/importers/tests/paths.rs
+crates/importers/tests/transcripts.rs
+crates/mcp/Cargo.toml
+crates/mcp/src/json.rs
+crates/mcp/src/main.rs
+crates/mcp/src/protocol.rs
+crates/mcp/src/tools.rs
+crates/mcp/src/unlock.rs
+crates/mcp/tests/stdio.rs
+crates/native-messaging/Cargo.toml
+crates/native-messaging/src/main.rs
+crates/native-messaging/src/protocol.rs
+crates/native-messaging/tests/port.rs
+crates/providers/Cargo.toml
+crates/providers/src/hardware.rs
+crates/providers/src/lib.rs
+crates/providers/src/main.rs
+crates/providers/src/ollama.rs
+crates/providers/src/retrieval.rs
+crates/providers/tests/common/mod.rs
+crates/providers/tests/consent.rs
+crates/providers/tests/ollama.rs
+deny.toml
+docs/API.md
+docs/BENCHMARKS.md
+docs/CONTEXT.md
+docs/DECISIONS.md
+docs/DEVELOPMENT.md
+docs/INSTALL.md
+docs/KNOWN_ISSUES.md
+docs/MEMORY.md
+docs/NEXT_STEPS.md
+docs/PERMISSIONS.md
+docs/PROJECT_STATE.md
+docs/benchmarks/desktop.md
+docs/benchmarks/linux-0cd11b0.jsonl
+docs/benchmarks/linux-7216411.jsonl
+docs/benchmarks/linux-8561aaa.jsonl
+docs/benchmarks/linux-8a15b5e.jsonl
+docs/benchmarks/linux-c293b5e.jsonl
+docs/benchmarks/linux-edd34a6.jsonl
+docs/benchmarks/retrieval.md
+docs/desktop/README.md
+docs/desktop/arabic-settings.png
+docs/desktop/context.png
+docs/desktop/demo.gif
+docs/desktop/handoff-ar.png
+docs/desktop/local-ai.png
+docs/desktop/local-review.png
+docs/desktop/overview.png
+docs/desktop/privacy.png
+docs/extension/README.md
+docs/extension/review.png
+docs/extension/search-ar.png
+docs/extension/search.png
+docs/importers/README.md
+docs/importers/synthetic_migration.py
+docs/installation/linux.md
+docs/licenses/SQLCipher.txt
+docs/mcp/README.md
+docs/mcp/sdk_smoke.py
+docs/media/banner.svg
+docs/media/mark.svg
+docs/portable/README.md
+docs/portable/roundtrip.py
+docs/providers/README.md
+docs/providers/measure.py
+examples/field-notes.txt
+examples/madar.json
+scripts/benchmark.py
+scripts/check-offline.sh
+scripts/check-recovery.py
+scripts/desktop-benchmark.py
+scripts/linux/START-HERE.md
+scripts/linux/about.toml
+scripts/linux/guides.py
+scripts/linux/install.sh
+scripts/linux/isolated-check.sh
+scripts/linux/notices.hbs
+scripts/linux/package.sh
+scripts/linux/stage.sh
+scripts/linux/test.sh
+scripts/linux/uninstall.sh
+scripts/linux/verify.py
+tests/fixtures/assignment-patterns.json
+
+END OF HANDOFF

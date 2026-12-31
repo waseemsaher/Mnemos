@@ -27,6 +27,12 @@
 | 8a15b5e | [Schema 6](../PRIVACY.md#upgrading-an-older-vault), upgrade rollback, old sensitive data and [measurements](BENCHMARKS.md) |
 | da13ca1 | [Isolated Linux installation](installation/linux.md#verify-in-a-disposable-linux-environment), native clipboard and GTK restore checks |
 
+## Published Linux preview
+
+The [v0.2.0-alpha.1 prerelease](https://github.com/waseemsaher/Mnemos/releases/tag/v0.2.0-alpha.1) supplies the verified Linux archive built from `b53cbc27360bb2a43246234475fddcca6c6b8623`, its source, checksums, full Git recovery bundle and verification evidence. All six [CI jobs for that revision](https://github.com/waseemsaher/Mnemos/actions/runs/53016475037) passed, including Windows Rust. The final Linux acceptance pass verified 97 packaged files, both native browsers, all 20 renderer workflows in each browser, installation and native recovery. Both npm audits reported zero vulnerabilities at verification time. Read the release's `REVIEW.md` and `VERIFICATION.json` for exact results and limitations.
+
+The [project handoff](PROJECT_HANDOFF.txt) explains the source layout, run and build instructions, recovery and remaining work. Its example checkout path must be replaced with your own. The archive remains an unsigned Linux developer preview. Back up older vaults before the schema 6 upgrade.
+
 ## Local verification
 
 The Linux development suite with schema 6 passed formatting, strict Clippy and 122 root Rust tests. The compiled renderer passed 20 Playwright workflows with Chromium 159 and the Rust test bridge. Six extension tests passed. The native host worked with Chromium 159 and Playwright Firefox 162.0.1. The separate popup test exercised both builds with a simulated browser port and actual stdio host. These checks used the locked frontend versions. The CLI trace observed no Internet socket activity in the ordinary workflow. A real schema 5 synthetic vault created with the 6168cb3 binary upgraded to schema 6. The owner retained access and context omitted newly classified material.
