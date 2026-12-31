@@ -69,7 +69,7 @@ These session choices apply **within** the vault’s [current access rules](../P
 
 Unlock loads up to 500 permitted project names. Recent suggestions are limited to projects both in that list and still permitted when requested. Reconnect to refresh the full list. The core rechecks each search, save and context request. Changes cannot retract text that has already been displayed or copied.
 
-Closing the popup, pressing **Lock** or leaving it idle for about two minutes clears application drafts. Unsaved drafts are also discarded on project change. Typing alone does not extend the deadline. Select **Keep open** when the warning appears to recheck the selected project and any open preview. The browser timer locks after 115 seconds and the native host independently closes an idle port after 120 seconds. The browser can still retain data outside the extension’s control, including crash reports or password manager entries. JavaScript memory cannot be reliably zeroized.
+Closing the popup, pressing **Lock** or leaving it idle for about two minutes clears application drafts. Unsaved drafts are also discarded on project change. Typing alone does not extend the deadline. Select **Keep open** when the warning appears to recheck the selected project and any open preview. The browser timer locks after 115 seconds and the native host independently closes an idle port after 120 seconds. The vault thread keeps its own deadline even when a browser pauses halfway through a request or stops reading a response. The browser can still retain data outside the extension’s control, including crash reports or password manager entries. JavaScript memory cannot be reliably zeroized.
 
 ## Protocol and platform coverage
 

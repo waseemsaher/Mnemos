@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 const MAX_FRAME: usize = 900 * 1024; // Chrome caps native responses at 1 MiB.
@@ -68,11 +68,40 @@ fn write_frame(output: &mut impl Write, frame: &[u8]) -> io::Result<()> {
     output.flush()
 }
 
-fn run(input: mpsc::Receiver<Frame>, output: &mut impl Write, idle: Duration) {
+// Only the I/O thread touches the streams. It cannot read a new request until
+// the previous reply is completely written. There is no queue of plaintext.
+fn pump(
+    mut reader: impl Read,
+    mut writer: impl Write,
+    requests: mpsc::SyncSender<Frame>,
+    replies: mpsc::Receiver<Frame>,
+) {
+    while let Ok(frame) = read_frame(&mut reader) {
+        if requests.send(frame).is_err() {
+            break;
+        }
+        let Ok(reply) = replies.recv() else { break };
+        if write_frame(&mut writer, &reply).is_err() {
+            break;
+        }
+    }
+}
+
+fn run(input: mpsc::Receiver<Frame>, output: mpsc::SyncSender<Frame>, idle: Duration) {
     let mut session = Session::default();
-    while let Ok(frame) = input.recv_timeout(idle) {
+    loop {
+        let start = Instant::now();
+        let Ok(frame) = input.recv_timeout(idle) else {
+            break;
+        };
+        if start.elapsed() >= idle {
+            break;
+        }
+        // The pump is waiting for exactly this reply. A blocked stdout write
+        // never holds the vault thread, even if the browser stops reading.
         let response = session.reply(&frame);
-        if write_frame(output, &response).is_err() {
+        drop(frame);
+        if output.send(response).is_err() {
             break;
         }
     }
@@ -82,18 +111,10 @@ fn main() {
     if !allowed(&std::env::args_os().skip(1).collect::<Vec<_>>()) {
         return;
     }
-    // Reading on a separate thread keeps the idle deadline active even if the
-    // caller stops halfway through a frame. A zero-size channel bounds queuing.
-    let (sender, receiver) = mpsc::sync_channel(0);
-    std::thread::spawn(move || {
-        let mut input = io::stdin().lock();
-        while let Ok(frame) = read_frame(&mut input) {
-            if sender.send(frame).is_err() {
-                break;
-            }
-        }
-    });
-    run(receiver, &mut io::stdout().lock(), IDLE);
+    let (requests, input) = mpsc::sync_channel(0);
+    let (output, replies) = mpsc::sync_channel(0);
+    std::thread::spawn(move || pump(io::stdin().lock(), io::stdout().lock(), requests, replies));
+    run(input, output, IDLE);
 }
 
 #[cfg(test)]
@@ -145,9 +166,48 @@ mod tests {
         sender
             .send(Zeroizing::new(br#"{"op":"hello"}"#.to_vec()))
             .unwrap();
-        let mut output = Vec::new();
-        run(receiver, &mut output, Duration::from_millis(10));
+        let (output, replies) = mpsc::sync_channel(1);
+        run(receiver, output, Duration::from_millis(50));
         assert!(sender.send(Zeroizing::new(vec![1])).is_err());
-        assert!(!output.is_empty());
+        assert!(!replies.recv().unwrap().is_empty());
+    }
+
+    #[test]
+    fn stalled_output_cannot_extend_the_session_or_accept_a_second_request() {
+        struct Stalled(mpsc::Sender<()>, mpsc::Receiver<()>);
+        impl Write for Stalled {
+            fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+                Ok(data.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                self.0.send(()).unwrap();
+                self.1.recv().unwrap();
+                Ok(())
+            }
+        }
+        let mut data = Vec::new();
+        for _ in 0..2 {
+            write_frame(&mut data, br#"{"op":"hello"}"#).unwrap();
+        }
+        let (requests, input) = mpsc::sync_channel(0);
+        let (output, replies) = mpsc::sync_channel(0);
+        let (entered, blocked) = mpsc::channel();
+        let (release, wait) = mpsc::channel();
+        let (done, stopped) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            pump(data.as_slice(), Stalled(entered, wait), requests, replies);
+        });
+        let session = std::thread::spawn(move || {
+            run(input, output, Duration::from_millis(250));
+            done.send(()).unwrap();
+        });
+        blocked.recv_timeout(Duration::from_secs(5)).unwrap();
+        // Verify that the vault thread exits *before* allowing the write.
+        let result = stopped.recv_timeout(Duration::from_secs(5));
+        release.send(()).unwrap();
+        result.unwrap();
+        worker.join().unwrap();
+        session.join().unwrap();
+        assert!(blocked.try_recv().is_err());
     }
 }
