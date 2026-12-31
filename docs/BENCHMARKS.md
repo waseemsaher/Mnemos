@@ -66,4 +66,10 @@ These workloads met the 100 ms warm-search target in this run. They do not measu
 
 The [synthetic legacy migration](importers/README.md) used a 507,600,069-byte ZIP with 305 originals, two protected samples and 58 topic summaries. In one Linux release CLI trial, import took 5.379 s, duplicate import 1.362 s, verification 4.662 s, encrypted backup 10.517 s and fresh recovery 7.152 s including unlock. The database and snapshot each occupied 519,032,832 bytes. Peak child RSS was 29,812 KiB. Checks covered a bad checksum, retained protected bytes and independent restoration. No private archive was used.
 
-See [browser methodology and results](extension/README.md) for the six paired Chromium profiles and the idle native host. Closing the popup ends the host process. Native host RSS and whole-browser PSS are different measurements. Desktop startup and low-memory hardware still need separate validation.
+See [browser methodology and results](extension/README.md) for the paired Chromium profiles and the idle native host. Closing the popup ends the host process. Native host RSS and whole-browser PSS are different measurements.
+
+## Desktop startup
+
+The [isolated Linux desktop test](benchmarks/desktop.md) measured the vault form appearing in 637 ms at p50 and 1,000.4 ms at p95 over 20 warm launches. The median idle app tree used 247.7 MiB PSS and 0.2% of one logical CPU. This includes WebKit helpers while the window is open. Physical low-memory hardware and startup on other desktop systems remain unverified.
+
+For correctness alongside speed, see [the bilingual retrieval cases](benchmarks/retrieval.md).
