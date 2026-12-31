@@ -15,3 +15,21 @@ SQLCipher disables SQLite's ordinary backup API for encrypted databases. Attach 
 ## 004 · Narrow client boundaries
 
 The trusted core exposes a versioned local request vocabulary. Privileged requests can read or write paths and must never be forwarded from arbitrary JSON clients. The optional browser host uses bounded stdio frames, browser-specific manifests, an independent unlock and an explicit operation allowlist. One process serves one popup session. No web server or credentials from the AI platform are needed. Manual paste avoids site monitoring and leaves the final send decision to the user.
+
+## 005 · Provenance and project permissions
+
+A typed memory has one indexed message and up to 20 previous versions. Revisions require the current version to avoid losing edits. A source must be in the same project and cannot itself be a claim. Restricting it propagates to linked memories. Deleting a source removes its dependent claims, revisions and active indexes. An explicitly proposed memory starts as a private suggestion. An import alone never authenticates authorship.
+
+Every restricted request binds a client label from local configuration and checks authorization in the same SQLite snapshot as retrieval or mutation. One MCP server serves one project with a short-lived grant and an explicit tool allowlist. The browser uses the default vault only. Local AI receives selected excerpts after a separate approval. A malicious application with the passphrase is an owner. Use separate vaults for separate trust boundaries.
+
+## 006 · Scoped keyword ranking
+
+FTS5 document statistics span the entire index. A filter on rows alone could leave an excluded project's vocabulary affecting the order of visible results. Restricted clients now retrieve at most 256 permitted candidates and score an ephemeral in-memory FTS5 index built from their titles, tags and first 4,096 characters. The owner retains paginated 2,048-match ranking windows. This bounds client ranking work and keeps the authorization path separate from global owner search.
+
+## 007 · Portable data and recovery
+
+Encrypted snapshots retain internal identities and file bytes. MCP access must be granted again after recovery. Plaintext migration ZIPs carry records and a checksum inventory without client authorization. Imported records start sensitive. Protected originals stay out of these packages. Explicit reconstruction only checks immediate files in selected directories. An incremental package requires its exact full base. Do not treat a digest inside an untrusted archive as a signature.
+
+## 008 · Independent desktop and local runtime
+
+The Tauri host has a separate Cargo workspace so the core and CLI build without a graphical stack. IPC accepts typed requests and resolves file paths through native pickers. The webview has a restrictive content policy, bundled fonts and no remote application origin. The idle timer can invalidate the renderer while an authorized job finishes. The optional provider client binds its preview to the project, source records, target and exact payload, checks the selected runtime after approval and never tries a different provider on failure.

@@ -1,9 +1,9 @@
-# Next steps
+# Continuation checklist
 
-1. Validate the Tauri workflow on an isolated Linux display. Cover unlock, import, search, context, file management, keyboard navigation, RTL, lock, backup and fresh restore. Publish only synthetic screenshots and list OS-specific gaps.
-2. Verify full, lightweight and context-only portable archives against malformed and interrupted input. Keep protected originals out of plaintext. Test inventory reconstruction in temporary directories.
-3. Add explicit memory types, provenance and expiration without elevating AI suggestions to decisions. Test permission changes against open previews and backup migration.
-4. Introduce opt-in, project-restricted stdio tools with no ambient credentials. Require scoped grants, bound payloads and keep mutations separate.
-5. Validate optional local inference with a controlled local endpoint and no implicit cloud fallback. Repeat resource and compatibility checks before any stable release.
+1. Check the current [state](PROJECT_STATE.md), [issues](https://github.com/waseemsaher/Mnemos/issues) and [CI](https://github.com/waseemsaher/Mnemos/actions). Reproduce any failures on synthetic fixtures. Keep root Rust, Tauri, both browser targets and audits in the release gate.
+2. Test exact handoff contents with multilingual terms, alternate project names, code identifiers, quoted instructions and changed permissions. Treat provider retention as unknown. Require an explicit assertion before suppressing previous excerpts.
+3. Exercise both desktop configurations, real WebKitGTK under isolated Wayland and a clean Linux package installation. Verify checksum failures, removal, preserved user files and a fresh independent restore. Publish only tested build targets.
+4. Measure startup, memory and typing on reference machines, including physical low-memory hardware. Validate Windows and macOS desktop builds and distribution separately. Test browser compatibility before broadening the matrix.
+5. Check any external integration against current official documentation. Verify opt-in and offline fallback with synthetic inputs first. Live model quality, GUI clients and keyrings require isolated test environments. Never install model weights or provision a user's credential store as a test.
 
-Run the [checks](DEVELOPMENT.md) from a clean checkout. Keep one working milestone at a time, preserve unrelated work and update evidence in [project state](PROJECT_STATE.md). Tracked work is organized in [GitHub issues](https://github.com/waseemsaher/Mnemos/issues).
+Keep [known limitations](KNOWN_ISSUES.md) and [benchmark evidence](BENCHMARKS.md) in sync with release notes. A clean working tree, conventional commits and independently reproducible recovery matter more than a version label.

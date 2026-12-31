@@ -2,6 +2,15 @@
 
 Versions follow SemVer. Pre-release builds are for evaluation. Keep original data and test a fresh restore.
 
+## 0.2.0-alpha.1 · In development
+
+- Added a Tauri desktop library with English and Arabic layouts, keyboard navigation, memory corrections, managed files, project search, explicit copy review and native backup dialogs.
+- Added client permissions, expiring MCP grants, source and category exclusions, file revisions and restricted ranking. Install matching protocol 2 browser and native components together.
+- Added plaintext portable full, lightweight, context-only, incremental and split packages. Imports stay private pending review. Protected originals require encrypted recovery.
+- Added an optional stdio MCP server and opt-in loopback AI client with deterministic fallback. No provider is enabled automatically.
+- Tightened protected-path handling, idle lock and in-memory session limits. Tested migration from earlier schemas. Back up with the earlier client before upgrading.
+- Measured cold unlock, first search, repeated queries and client ranking with up to one million synthetic messages.
+
 ## 0.1.0-alpha.1
 
 - Added encrypted vaults, in-memory sessions, projects, aliases and a short-lived CLI.
