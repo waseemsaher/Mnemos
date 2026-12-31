@@ -84,3 +84,9 @@ python3 -I -B scripts/linux/verify.py "$package" --install
 ```
 
 Both commands execute binaries. Never run them on untrusted packages. Desktop launch needs the separate [native display check](../desktop/README.md#validation-and-limits). The installer intentionally stops in containers that cannot establish the ownership of parent directories. A local build does not publish a release or establish compatibility with other systems.
+
+### Verify in a disposable Linux environment
+
+Run `scripts/linux/isolated-check.sh "$package"` from a source checkout with Bubblewrap and unprivileged user namespaces. This Linux test uses private temporary filesystems, an isolated network namespace and a new user home. The extracted trusted program, tests, system programs, libraries and fonts are mounted read-only. The script runs the real package verifier, full and CLI-only installation, removal and the installer rejection suite.
+
+For graphical testing add `--native` to install and launch the actual desktop on a private Sway display. Add `--extended` instead to check copying, revocation and GTK recovery dialogs as well. See [native test dependencies](../desktop/README.md#validation-and-limits). The graphical checks depend on the system file chooser, English labels and local display timing. Never run a test script from an untrusted archive.

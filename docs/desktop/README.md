@@ -158,3 +158,5 @@ bash tests/native-wayland.sh
 ```
 
 To test installed executables, set `MNEMOS_DESKTOP` and `MNEMOS_CLI` to their absolute paths before running the script. Unset variables use the build locations above.
+
+For the longer Linux check, install `jq`, `grim`, `wl-clipboard` and Tesseract with English language data alongside Sway, D-Bus, wtype and GNU coreutils. Run `bash tests/native-wayland.sh --extended`. The test compares an approved draft to its CLI output on a private Wayland clipboard, changes the privacy profile from another process, checks that the next copy is blocked, then uses GTK file dialogs to save and restore an encrypted backup. It verifies the restored vault and checks that the original snapshot digest is unchanged. Its screen checks run locally. For a packaged executable, the [isolated installer test](../installation/linux.md#verify-in-a-disposable-linux-environment) can invoke the same workflow.
