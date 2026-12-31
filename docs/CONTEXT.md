@@ -4,6 +4,8 @@ The desktop and extension prepare drafts you can review, edit and copy. The desk
 
 ## On the desktop
 
+[See the Arabic handoff controls with fictional data in the desktop renderer.](desktop/handoff-ar.png)
+
 1. Open **Context builder**, pick a project and select **Continue an existing chat**. Give this one conversation a short alias such as `trail-07`. Use separate aliases for different chats, accounts and platforms. Choose how long confirmations should last.
 2. Start with a full preview. Check the text, sources and intended recipient. Excluding a source keeps it out of future drafts in this builder until you restore the exclusions, switch projects or leave the builder.
 3. Choose **Allow manual sharing** if necessary. Use **Copy context** and paste the unchanged text into the intended chat. A copy alone never records a handoff. The app cannot verify what you pasted. If you edited the draft or are unsure, leave it unconfirmed.

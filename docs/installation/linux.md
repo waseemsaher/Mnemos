@@ -49,7 +49,7 @@ release="$HOME/.local/lib/mnemos/0.2.0-alpha.1"
 node "$release/extension/scripts/register.mjs" chromium "$release/bin/mnemos-native"
 ```
 
-If the package places the helper in `scripts/` instead, use `"$release/scripts/register.mjs"`. Load the packaged `extension/chromium/` or `extension/firefox/` directory according to the [browser guide](../extension/README.md). The helper records an absolute path to this release, so remove that registration before changing versions.
+Load the packaged `extension/chromium/` or `extension/firefox/` directory according to the [browser guide](../extension/README.md). The helper records an absolute path to this release, so remove that registration before changing versions.
 
 ## Remove or upgrade
 
@@ -69,3 +69,16 @@ Vaults, backups, exports, keys, browser registrations, client settings and unrel
 ## Test the installer from source
 
 Run `scripts/linux/test.sh` as an ordinary Linux user. It creates disposable homes, XDG paths and inert files under a private temporary directory. Scenarios include both helper layouts, CLI-only and full installations, launcher paths containing spaces and shell characters, simultaneous-operation locks, missing and damaged checksums, traversal attempts, redirected paths, conflicting commands, changed receipts and preservation of a fictional vault. It runs Bash syntax checks, uses `desktop-file-validate` when available and checks for ShellCheck warnings when ShellCheck is installed. These tests exercise installation and removal independently of binary compatibility.
+
+## Build and check a local package
+
+Use a clean Git checkout on x86-64 Linux with the [desktop dependencies](../desktop/README.md), Python 3.11+, Cargo About 0.9.3, Gitleaks, jq, GNU tar, gzip and OpenSSL. Run `scripts/linux/package.sh` from the repository root. Use `--offline` when the Cargo and npm dependencies are already cached. The script builds only committed files from the current revision, creates third-party notices, checks the browser identity, scans for secrets, and runs a synthetic workflow. It leaves source and Linux archives, a revision file and SHA-256 digests in a new directory under `target/packages`. The build uses the machine's system libraries. Inspect dynamic dependencies before distributing binaries.
+
+After verifying and extracting your own trusted archive, point the following commands at the extracted directory. The first checks all files, runs the CLI, native host, provider preview and MCP tool listing, then verifies independent restoration. The second also installs real executables into a temporary home, uninstalls them, checks data preservation and reinstalls only the CLI.
+
+```sh
+python3 -I -B scripts/linux/verify.py "$package"
+python3 -I -B scripts/linux/verify.py "$package" --install
+```
+
+Both commands execute binaries. Never run them on untrusted packages. Desktop launch needs the separate [native display check](../desktop/README.md#validation-and-limits). The installer intentionally stops in containers that cannot establish the ownership of parent directories. A local build does not publish a release or establish compatibility with other systems.

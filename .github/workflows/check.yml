@@ -121,4 +121,16 @@ jobs:
         run: |
           export PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(node -p "require('@playwright/test').chromium.executablePath()")"
           npm test
-      - run: npm run tauri build -- --debug --no-bundle
+      - run: npm run tauri build -- --debug --no-bundle -- --locked
+      - name: Exercise user installation, recovery and removal with compiled binaries
+        working-directory: .
+        run: |
+          cargo +stable build --workspace --locked
+          (cd apps/extension && npm ci --ignore-scripts --no-audit && npm run build)
+          # These dependency inventories are for this disposable debug fixture.
+          # Distributable builds use cargo-about and the release script.
+          mkdir "$RUNNER_TEMP/inventories"
+          cargo tree --workspace --locked --format '{p} {l}' > "$RUNNER_TEMP/inventories/cli-notices.txt"
+          cargo tree --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --format '{p} {l}' > "$RUNNER_TEMP/inventories/desktop-notices.txt"
+          scripts/linux/stage.sh target/debug apps/desktop/src-tauri/target/debug "$RUNNER_TEMP/inventories" "$RUNNER_TEMP/fixture"
+          python3 -I -B scripts/linux/verify.py "$RUNNER_TEMP/fixture" --install
