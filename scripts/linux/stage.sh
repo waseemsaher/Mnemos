@@ -27,9 +27,7 @@ install -m 600 apps/extension/identifiers.json "$dest/extension/"
 install -m 600 apps/extension/scripts/register.mjs "$dest/extension/scripts/"
 cp -R apps/extension/dist/{chromium,firefox} "$dest/extension/"
 install -m 600 examples/{madar.json,field-notes.txt} "$dest/examples/"
-install -m 600 PRIVACY.md SECURITY.md "$dest/"
-install -m 600 scripts/linux/START-HERE.md "$dest/"
-install -m 600 docs/installation/linux.md "$dest/INSTALL.md"
+python3 -I -B scripts/linux/guides.py "$dest"
 cd "$dest"
 if [[ -n $(find . ! -type d ! -type f -print -quit) ]]; then
     echo 'Unexpected package entry' >&2

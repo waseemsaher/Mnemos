@@ -10,6 +10,8 @@ Use this guide for the **0.2.0-alpha.1 Linux x86-64 binary package**. For a sour
 
 The scripts require Bash, GNU coreutils, GNU findutils, `cmp` and `flock`. The binaries require compatible system libraries. The Arch-based build uses OpenSSL 4 (`libcrypto.so.4`). The desktop also uses GTK 3 and WebKitGTK 4.1. Check the release notes for the build you selected. If libraries differ, build from source on that system. Never symlink incompatible library versions to force a launch.
 
+Read `START-HERE.md` in the extracted directory for a trial without installation. The archive includes the offline guides and fictional examples. Keep those files with the extracted package. They are separate from the installed programs. For a local build the adjacent `REVISION` file identifies the Git commit, and `sha256sum --check --strict SHA256SUMS` checks the source archive, binary archive and revision together.
+
 ## Choose one installation
 
 Run one command from the extracted directory, without `sudo`.
@@ -74,7 +76,7 @@ Run `scripts/linux/test.sh` as an ordinary Linux user. It creates disposable hom
 
 Use a clean Git checkout on x86-64 Linux with the [desktop dependencies](../desktop/README.md), Python 3.11+, Cargo About 0.9.3, Gitleaks, jq, GNU tar, gzip and OpenSSL. Run `scripts/linux/package.sh` from the repository root. Use `--offline` when the Cargo and npm dependencies are already cached. The script builds only committed files from the current revision, creates third-party notices, checks the browser identity, scans for secrets, and runs a synthetic workflow. It leaves source and Linux archives, a revision file and SHA-256 digests in a new directory under `target/packages`. The build uses the machine's system libraries. Inspect dynamic dependencies before distributing binaries.
 
-After verifying and extracting your own trusted archive, point the following commands at the extracted directory. The first checks all files, runs the CLI, native host, provider preview and MCP tool listing, then verifies independent restoration. The second also installs real executables into a temporary home, uninstalls them, checks data preservation and reinstalls only the CLI.
+After verifying and extracting your own trusted archive, point the following commands at the extracted directory. The first checks all files, offline guide links and shared library resolution via `ldd`. It runs the CLI, native host, provider preview and MCP tool listing, then verifies independent restoration. The second also installs real executables into a temporary home, uninstalls them, checks data preservation and reinstalls only the CLI.
 
 ```sh
 python3 -I -B scripts/linux/verify.py "$package"

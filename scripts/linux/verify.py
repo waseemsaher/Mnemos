@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import struct
 import subprocess
@@ -37,6 +38,13 @@ def verify_files(package):
             require(path.is_file(), "unexpected package entry")
             actual[path.relative_to(package).as_posix()] = fingerprint(path)
     require(actual == expected, "package contents do not match the inventory")
+    for guide in package.rglob("*.md"):
+        for href in re.findall(r"\]\(([^\s)]+)\)", guide.read_text(encoding="utf-8")):
+            if href.startswith(("https://", "http://", "mailto:", "#")):
+                continue
+            target = (guide.parent / href.split("#", 1)[0]).resolve()
+            require(target.is_relative_to(package) and target.is_file(),
+                    f"missing offline link in {guide.name}")
     return len(expected)
 
 
@@ -64,10 +72,15 @@ def verify(package, home, install):
             args, cwd=home, env=env, input=stdin, capture_output=True,
             timeout=30, pass_fds=pass_fds,
         )
-        require((completed.returncode != 0) == failure,
-                f"unexpected result running {Path(args[0]).name}")
         require(phrase.encode() not in completed.stdout + completed.stderr,
                 "passphrase appeared in output")
+        if (completed.returncode != 0) != failure:
+            label = Path(args[0]).name
+            if label in ("install.sh", "uninstall.sh"):
+                # Only these two scripts receive an empty input in the test home.
+                detail = completed.stderr.decode(errors="replace").strip()[:500]
+                raise RuntimeError(f"{label} exited with {completed.returncode}. {detail}")
+            raise RuntimeError(f"unexpected result running {label}, exit {completed.returncode}")
         return completed.stdout
 
     def cli(*args):
@@ -82,6 +95,8 @@ def verify(package, home, install):
         binary = binaries / name
         require(os.access(binary, os.X_OK), f"missing executable {name}")
         require(fingerprint(binary) == fingerprint(package / "bin" / name), "changed executable")
+        dependencies = run("ldd", binary)
+        require(b"not found" not in dependencies, f"missing shared library for {name}")
 
     require(cli("init")["projects"] == 0, "expected an empty vault")
     require(vault.is_file() and vault.stat().st_mode & 0o077 == 0, "vault is not private")
