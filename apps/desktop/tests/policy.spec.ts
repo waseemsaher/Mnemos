@@ -197,6 +197,30 @@ test("clipboard copies only the reviewed text within budget, then rejects newly 
   expect(await copies(app)).toEqual(["My reviewed excerpt"])
 })
 
+test("draft edits cannot introduce credentials, addresses or hidden direction controls into a copy", async ({
+  app,
+}) => {
+  await preview(app)
+  const text = app.getByLabel("Context text")
+  const copy = app.getByRole("button", { name: "Copy context" })
+  for (const [sample, warning] of [
+    ["password: [example]", /credentials/],
+    ["contact@demo.invalid", /email addresses/],
+    ["مدار \u202eSQLite\u202c", /reading order/],
+  ] as const) {
+    await text.fill(sample)
+    await expect(text).toHaveAccessibleDescription(warning)
+    await expect(copy).toBeDisabled()
+  }
+  expect(await copies(app)).toEqual([])
+  await click(app, "Remove direction controls")
+  await expect(text).toHaveValue("مدار SQLite")
+  await expect(text).toBeFocused()
+  await click(app, "Copy context")
+  await expect(app.locator(".toast[role=status]")).toContainText("Copied to the system clipboard")
+  expect(await copies(app)).toEqual(["مدار SQLite"])
+})
+
 test("profile changes invalidate the open draft without exposing its contents", async ({ app }) => {
   await preview(app)
   await mutate(app, { op: "privacy", mode: "local_only" })

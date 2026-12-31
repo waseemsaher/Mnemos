@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { bytes, estimate, previewWarning } from '../dist/chromium/limits.js'
+import { removeDirectionControls } from '../dist/chromium/draft.js'
 import { strings } from '../dist/chromium/i18n.js'
 import { HOST, Native } from '../dist/chromium/native.js'
 
@@ -40,6 +41,10 @@ test('estimate by UTF-8 bytes and block unsafe draft edits', () => {
   assert.match(previewWarning('notes\u202e', 25), /direction/)
   assert.match(previewWarning('Bearer fictional-example', 25), /credentials/)
   assert.match(previewWarning('password: [removed]', 25), /credentials/)
+  assert.match(previewWarning('example@demo.invalid', 25), /email/)
+  assert.match(previewWarning('مرحباً \u2066world\u2069', 25), /direction/)
+  assert.equal(removeDirectionControls('مرحباً \u2066world\u2069'), 'مرحباً world')
+  assert.equal(previewWarning('نظام SQLite يعمل محليًا', 25), '')
 })
 
 test('reject concurrent and stale messages after disconnect', async () => {

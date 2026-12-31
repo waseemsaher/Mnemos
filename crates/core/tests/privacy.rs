@@ -7,6 +7,34 @@ use tempfile::tempdir;
 const CLIENT: &str = "mcp:editor";
 const PASS: &str = "synthetic test passphrase";
 
+#[test]
+fn hidden_direction_controls_are_preserved_for_the_owner_and_excluded_from_sharing() -> Result<()> {
+    let mut v = Vault::incognito()?;
+    v.execute(json!({"op":"project","name":"مدار"}))?;
+    let visible = "SQLite يعمل دون اتصال";
+    let disguised = "Contour \u{202e}map\u{202c}";
+    for (title, body) in [("Clear", visible), ("Direction", disguised)] {
+        v.execute(json!({"op":"import","project":1,"title":title,"data":body}))?;
+    }
+    assert_eq!(
+        v.execute(json!({"op":"messages","conversation":2}))?[0]["content"],
+        disguised
+    );
+    let request = json!({"op":"context","project":1,"budget":500});
+    for response in [
+        v.execute(request.clone())?,
+        v.execute_as("local-ai", request)?,
+    ] {
+        assert_eq!(response["sources"].as_array().unwrap().len(), 1);
+        assert!(response["text"].as_str().unwrap().contains(visible));
+        assert!(!response["text"].as_str().unwrap().contains("Contour"));
+    }
+    for ch in ['\u{202a}', '\u{202c}', '\u{202e}', '\u{2066}', '\u{2069}'] {
+        assert!(mnemos_core::looks_sensitive(&format!("Hello{ch}مرحبا")));
+    }
+    Ok(())
+}
+
 fn populate(v: &mut Vault) -> Result<()> {
     for name in ["Atlas", "Atlas private"] {
         v.execute(json!({"op":"project","name":name}))?;

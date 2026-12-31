@@ -12,6 +12,10 @@ The desktop and extension prepare drafts you can review, edit and copy. The desk
 4. After pasting, check **I pasted the unchanged text** and choose **Record handoff**. A change to the request, privacy profile or selected content can prevent confirmation. **Privacy** shows the local running totals.
 5. Next time, reuse the alias and check **This chat still has the earlier excerpts** only after checking that conversation. Prepare a new preview. Leaving the box unchecked always gives a full preview. **Clear confirmations** removes the saved fingerprints for this project and alias. It leaves the vault totals and any external copies intact.
 
+### Editing before copying
+
+The desktop and extension check the edited text for likely credentials, email addresses and invisible Unicode direction controls. Ordinary Arabic and English text can be mixed. On the desktop, **Remove direction controls** edits the draft only. Check the new reading order and the account you plan to use before copying. Pattern checks can miss private details or flag harmless text. They apply to the app's copy action and cannot prevent manual selections, screenshots or clipboard history.
+
 ## Choose a budget
 
 Use the project ID from `mnemos projects` and an estimate such as 250, 500, 1000, 2000 or 5000. Any integer from 1 to 5000 is accepted. The byte estimate rounds UTF-8 length divided by three up to the next whole number. Tokenization depends on the model, and labels and JSON framing outside the prepared text add overhead.

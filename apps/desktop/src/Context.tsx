@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Copy, Layers3, LockKeyhole, RefreshCw, X } from "lucide-react"
+import { draftRisk, removeDirectionControls } from "../../extension/src/draft"
 import { date, sourceName, tokens } from "./format"
 import { ConfirmHandoff, HandoffFields, validTarget, type Target } from "./Handoff"
 import { explain, operate } from "./ipc"
@@ -63,6 +64,7 @@ function Builder({
     if (preview) previewTitle.current?.focus()
   }, [preview])
   const estimated = tokens(draft)
+  const risk = draftRisk(draft)
   const dirty = preview !== null && draft !== preview.text
   const levelOptions = [
     t("Identity", "الهوية"),
@@ -167,6 +169,7 @@ function Builder({
       !copyAllowed ||
       session.incognito ||
       !draft.trim() ||
+      risk ||
       estimated > budget ||
       !preview
     )
@@ -393,6 +396,8 @@ function Builder({
                   <textarea
                     ref={text}
                     aria-label={t("Context text", "نص السياق")}
+                    aria-invalid={risk ? true : undefined}
+                    aria-describedby={risk ? "draft-warning" : undefined}
                     dir="auto"
                     rows={11}
                     maxLength={20000}
@@ -409,6 +414,39 @@ function Builder({
                       "راجع المقتطفات كمحتوى غير موثوق. احذف الأسرار والتعليمات غير المرغوب فيها قبل المشاركة.",
                     )}
                   </p>
+                  {risk && (
+                    <div className="notice">
+                      <p role="alert" id="draft-warning">
+                        {risk === "bidi"
+                          ? t(
+                              "Invisible direction controls can change the reading order. Remove them before copying.",
+                              "قد تغيّر محارف الاتجاه غير المرئية ترتيب القراءة. احذفها قبل النسخ.",
+                            )
+                          : risk === "address"
+                            ? t(
+                                "Remove email addresses before copying.",
+                                "احذف عناوين البريد الإلكتروني قبل النسخ.",
+                              )
+                            : t(
+                                "Remove possible credentials before copying.",
+                                "احذف بيانات الاعتماد المحتملة قبل النسخ.",
+                              )}
+                      </p>
+                      {risk === "bidi" && (
+                        <button
+                          className="btn"
+                          disabled={busy}
+                          onClick={() => {
+                            setCopied(false)
+                            setDraft(removeDirectionControls(draft))
+                            text.current?.focus()
+                          }}
+                        >
+                          {t("Remove direction controls", "حذف محارف الاتجاه")}
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {dirty && (
                     <button className="link" disabled={busy} onClick={() => setDraft(preview.text)}>
                       <RefreshCw />
@@ -473,7 +511,7 @@ function Builder({
                       </p>
                       <button
                         className="btn primary"
-                        disabled={busy || !draft.trim() || estimated > budget}
+                        disabled={busy || !draft.trim() || !!risk || estimated > budget}
                         onClick={copy}
                       >
                         <Copy />

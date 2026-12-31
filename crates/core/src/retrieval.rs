@@ -7,7 +7,7 @@ use std::{collections::HashSet, sync::LazyLock};
 
 static SENSITIVE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:password|passphrase|api[_-]?key|secret|access[_-]?token)\s*[:=]|\bBearer\s+\S{8,}|\b(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{12,}|\b[\w.+-]+@[\w.-]+\.\w{2,})"
+    r"(?i)([\u{202a}-\u{202e}\u{2066}-\u{2069}]|-----BEGIN [^\n]*PRIVATE KEY-----|\b(?:password|passphrase|api[_-]?key|secret|access[_-]?token)\s*[:=]|\bBearer\s+\S{8,}|\b(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{12,}|\b[\w.+-]+@[\w.-]+\.\w{2,})"
 ).expect("valid secret patterns")
 });
 

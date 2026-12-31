@@ -100,6 +100,7 @@ export const strings = {
   clipboard: ['Clipboard access blocked. Copy the selected text manually.', 'تعذّر الوصول إلى الحافظة. انسخ النص المحدد يدويًا.'],
   tooLong: ['Shorten this draft to fit your budget.', 'اختصر المسودة لتناسب حدّ الرموز.'],
   bidi: ['Remove invisible direction controls before copying.', 'احذف محارف الاتجاه غير المرئية قبل النسخ.'],
+  address: ['Remove email addresses before copying.', 'احذف عناوين البريد الإلكتروني قبل النسخ.'],
   secrets: ['Remove possible credentials before copying.', 'احذف بيانات الاعتماد المحتملة قبل النسخ.']
 } as const
 
