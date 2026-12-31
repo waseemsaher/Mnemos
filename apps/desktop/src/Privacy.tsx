@@ -59,6 +59,19 @@ function ProfilePicker({
           </div>
         ))}
       </div>
+      <Row
+        title={t("Confirmed handoffs", "عمليات المشاركة المؤكدة")}
+        detail={t(
+          "Only drafts you marked as shared count here. Token estimates use UTF-8 bytes and do not reflect provider bills.",
+          "يشمل العدد ما أكدت مشاركته فقط. يعتمد تقدير الرموز على بايتات UTF-8 ولا يعكس فاتورة المزوّد.",
+        )}
+      >
+        <span className="muted">
+          <bdi>{report.confirmed_handoffs}</bdi>{" "}
+          {report.confirmed_handoffs === 1 ? t("draft", "مسودة") : t("drafts", "مسودات")} ·{" "}
+          <bdi>{report.confirmed_tokens}</bdi> {t("est. tokens", "رمزًا تقديريًا")}
+        </span>
+      </Row>
       <Row title={t("Privacy profile", "وضع الخصوصية")} detail={descriptions[mode]}>
         <select
           aria-label={t("Privacy profile", "وضع الخصوصية")}

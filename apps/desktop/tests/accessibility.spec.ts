@@ -49,6 +49,13 @@ test("keyboard and contrast checks across both reading directions and theme vari
   await expect(app.locator("html")).toHaveAttribute("data-theme", "dark")
   await app.getByLabel("Language").selectOption("ar")
   await expect(app.locator("html")).toHaveAttribute("dir", "rtl")
+  await expect(app.getByRole("button", { name: /Mnemos/ })).toBeVisible()
+  await app.getByRole("button", { name: "إعداد السياق", exact: true }).click()
+  await app.getByLabel("متابعة محادثة سابقة").check()
+  await app.getByLabel("الاسم المستعار للمحادثة").fill("atlas-04")
+  await app.getByRole("button", { name: "إعداد المعاينة", exact: true }).click()
+  await expect(app.getByLabel("نص السياق")).toHaveValue(/SQLite/)
+  await inspect()
   await app.setViewportSize({ width: 688, height: 510 })
   await inspect()
   await app

@@ -65,10 +65,11 @@ test("grant duration, scoped exclusions and persisted local-only profile", async
   await click(app, "Prepare preview")
   await expect(app.getByText("The Local only profile blocks clipboard sharing.")).toBeVisible()
   await expect(app.getByRole("button", { name: "Allow manual sharing" })).toHaveCount(0)
+  await expect(app.getByLabel("Continue an existing chat")).toHaveCount(0)
 })
 
 // Test capture stays in this page. Do not read or change an OS clipboard.
-async function preview(app: Page) {
+async function startBuilder(app: Page) {
   await setup(app)
   await app.evaluate(() => {
     const copies: string[] = []
@@ -86,6 +87,9 @@ async function preview(app: Page) {
     })
   })
   await click(app, "Context builder")
+}
+async function preview(app: Page) {
+  await startBuilder(app)
   await click(app, "Prepare preview")
   await click(app, "Allow manual sharing")
   await app.getByLabel("Context text").fill("Previous draft, edited offline.")
@@ -102,6 +106,77 @@ async function mutate(app: Page, request: Record<string, unknown>) {
 function copies(app: Page) {
   return app.evaluate(() => (window as unknown as { copies: string[] }).copies)
 }
+
+async function tracked(app: Page) {
+  await startBuilder(app)
+  await app.getByLabel("Continue an existing chat").check()
+  const alias = app.getByLabel("Chat alias")
+  await alias.fill("private@example.invalid")
+  await expect(app.getByRole("button", { name: "Prepare preview" })).toBeDisabled()
+  await alias.fill("atlas-04")
+  await app.getByLabel("Keep confirmations for").selectOption("15")
+  await click(app, "Prepare preview")
+  await expect(app.getByText("Full preview", { exact: false })).toBeVisible()
+  await click(app, "Allow manual sharing")
+}
+
+test("a handoff requires a separate confirmation and fresh retention for a single chat", async ({
+  app,
+}) => {
+  await tracked(app)
+  const label = app.getByLabel("Chat alias")
+  const retain = app.getByLabel("This chat still has")
+  const text = app.getByLabel("Context text")
+  const original = await text.inputValue()
+  const confirm = app.getByLabel("I pasted the unchanged text")
+  await expect(confirm).toHaveCount(0)
+  await text.fill("Reviewed edit.")
+  await click(app, "Copy context")
+  await expect(app.getByText("Edited drafts cannot be recorded as shared.")).toBeVisible()
+  await expect(confirm).toHaveCount(0)
+  await click(app, "Discard edits")
+  await click(app, "Copy context")
+  await expect(app.getByRole("button", { name: "Record handoff" })).toBeDisabled()
+  expect(await copies(app)).toEqual(["Reviewed edit.", original])
+  await retain.check()
+  await click(app, "Prepare preview")
+  await expect(text).toHaveValue(original)
+  await click(app, "Copy context")
+  await confirm.check()
+  await click(app, "Record handoff")
+  await expect(app.getByText(/Handoff recorded until/)).toBeVisible()
+  await expect(retain).not.toBeChecked()
+  await click(app, "Prepare preview")
+  await expect(text).toHaveValue(original)
+  await retain.check()
+  await click(app, "Prepare preview")
+  await expect(app.getByText("No new excerpts", { exact: true })).toBeVisible()
+  await label.fill("atlas-05")
+  await expect(retain).not.toBeChecked()
+  await retain.check()
+  await click(app, "Prepare preview")
+  await expect(text).toHaveValue(original)
+  await label.fill("atlas-04")
+  await click(app, "Clear confirmations")
+  await expect(app.getByText(/Cleared source confirmations · 1/)).toBeVisible()
+  await retain.check()
+  await click(app, "Prepare preview")
+  await expect(text).toHaveValue(original)
+  await click(app, "Privacy")
+  await expect(app.getByText(/1 draft ·/)).toBeVisible()
+})
+
+test("a change after copying prevents a stale handoff receipt", async ({ app }) => {
+  await tracked(app)
+  await click(app, "Copy context")
+  await app.getByLabel("I pasted the unchanged text").check()
+  await mutate(app, { op: "sensitivity", conversation: 1, sensitive: true })
+  await click(app, "Record handoff")
+  await expect(app.getByText(/Handoff not recorded/)).toBeVisible()
+  await expect(app.getByLabel("Context text")).toHaveCount(0)
+  await click(app, "Privacy")
+  await expect(app.getByText(/0 drafts · 0 est. tokens/)).toBeVisible()
+})
 
 test("clipboard copies only the reviewed text within budget, then rejects newly sensitive sources", async ({
   app,

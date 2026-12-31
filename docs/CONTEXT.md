@@ -1,6 +1,14 @@
 # Continue a project with fewer repeated excerpts
 
-The desktop and extension prepare drafts you can review, edit and copy. The CLI has a second, optional workflow for an ongoing conversation. It never connects to a provider. It can skip excerpts you personally confirmed were shared, for a short period and only when you explicitly say the destination still has the earlier text.
+The desktop and extension prepare drafts you can review, edit and copy. The desktop and CLI can also skip excerpts you personally confirmed sharing with an ongoing conversation. This optional workflow never connects to a provider. It applies only when you explicitly say the destination still has those excerpts.
+
+## On the desktop
+
+1. Open **Context builder**, pick a project and select **Continue an existing chat**. Give this one conversation a short alias such as `trail-07`. Use separate aliases for different chats, accounts and platforms. Choose how long confirmations should last.
+2. Start with a full preview. Check the text, sources and intended recipient. Excluding a source keeps it out of future drafts in this builder until you restore the exclusions, switch projects or leave the builder.
+3. Choose **Allow manual sharing** if necessary. Use **Copy context** and paste the unchanged text into the intended chat. A copy alone never records a handoff. The app cannot verify what you pasted. If you edited the draft or are unsure, leave it unconfirmed.
+4. After pasting, check **I pasted the unchanged text** and choose **Record handoff**. A change to the request, privacy profile or selected content can prevent confirmation. **Privacy** shows the local running totals.
+5. Next time, reuse the alias and check **This chat still has the earlier excerpts** only after checking that conversation. Prepare a new preview. Leaving the box unchecked always gives a full preview. **Clear confirmations** removes the saved fingerprints for this project and alias. It leaves the vault totals and any external copies intact.
 
 ## Choose a budget
 

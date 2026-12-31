@@ -42,6 +42,8 @@ Sensitive records remain searchable by the owner. The builder omits restricted m
 
 The in-app copy action starts disabled. To share a reviewed draft, choose **Allow manual sharing** for this session, check the destination and use **Copy context**. Destination and account labels are reminders. They cannot verify the receiving app. The clipboard may be visible to other programs. If the operating system blocks clipboard access, copy the selected preview manually. The copy action does not submit messages, inject prompts or contact providers. Before a copy, the app rechecks the current privacy profile and regenerates the original excerpts. Changes to the profile, source text or references invalidate the preview. Desktop copy permission is separate from scoped integration permissions.
 
+For a conversation you intend to revisit, [confirm handoffs by chat alias](../CONTEXT.md#on-the-desktop). You control which excerpts to omit next time. A new chat starts with a full preview. Incognito sessions and the Local only profile have no handoff controls.
+
 ### Backups and portable packages
 
 Use **Backups → Manage packages** to create, verify or merge a ZIP. A desktop file or folder chooser is required for each location. Cancel a chooser to abort before the transfer runs.

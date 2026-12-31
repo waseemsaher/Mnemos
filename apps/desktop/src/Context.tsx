@@ -1,14 +1,34 @@
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Copy, Layers3, LockKeyhole, RefreshCw, X } from "lucide-react"
-import { sourceName, tokens } from "./format"
+import { date, sourceName, tokens } from "./format"
+import { ConfirmHandoff, HandoffFields, validTarget, type Target } from "./Handoff"
 import { explain, operate } from "./ipc"
-import type { Conversation, Prepared, Profile, Queries } from "./model"
+import type { ContextInput, Conversation, HandoffOptions, Prepared, Profile } from "./model"
 import { useWorkspace } from "./state"
 import { Empty, ProjectSelect, Title } from "./ui"
 
 const presets = [250, 500, 1000, 2000, 5000]
 
-type Request = Queries["context"][0]
+type Draft = Prepared & {
+  request: ContextInput
+  mode: Profile
+  handoff?: { options: HandoffOptions; review?: string; skipped: number }
+}
+
+async function prepare(
+  id: number,
+  request: ContextInput,
+  mode: Profile,
+  target?: Target,
+): Promise<Draft> {
+  if (!target) return { ...(await operate(id, "context", request)), request, mode }
+  const options = { ...request, ...target }
+  const { review, omitted_as_retained, privacy, ...result } = await operate(id, "preview_handoff", {
+    options,
+  })
+  if (privacy !== mode) throw new Error("stale")
+  return { ...result, request, mode, handoff: { options, review, skipped: omitted_as_retained } }
+}
 
 function Builder({
   project: initial,
@@ -17,7 +37,7 @@ function Builder({
   project?: number
   conversation?: Conversation
 }) {
-  const { session, t, go, projects, notify, allowCopy, copyAllowed, stats, refresh } =
+  const { session, t, go, projects, notify, allowCopy, copyAllowed, stats, refresh, prefs } =
     useWorkspace()
   const [selectedProject, setProject] = useState(initial)
   const project = selectedProject ?? projects[0]?.id
@@ -26,15 +46,22 @@ function Builder({
   const [budget, setBudget] = useState(500)
   const [custom, setCustom] = useState(false)
   const [query, setQuery] = useState("")
-  const [preview, setPreview] = useState<(Prepared & { request: Request; mode: Profile }) | null>(
-    null,
-  )
+  const [preview, setPreview] = useState<Draft | null>(null)
+  const [target, setTarget] = useState<Target>()
+  const [copied, setCopied] = useState(false)
+  const canTrack = !session.incognito && !!stats && stats.privacy !== "local_only"
   const [draft, setDraft] = useState("")
   const [excluded, setExcluded] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
   const [destination, setDestination] = useState("")
   const [account, setAccount] = useState("")
   const text = useRef<HTMLTextAreaElement>(null)
+  const previewTitle = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    // The panels stack in narrow windows and the form can be taller than
+    // the viewport. Move keyboard focus to the updated draft after a rebuild.
+    if (preview) previewTitle.current?.focus()
+  }, [preview])
   const estimated = tokens(draft)
   const dirty = preview !== null && draft !== preview.text
   const levelOptions = [
@@ -53,8 +80,8 @@ function Builder({
   ]
 
   async function generate(exclude: number[]) {
-    if (!project || busy || dirty || !stats) return
-    const input: Request = {
+    if (!project || busy || dirty || !stats || !validTarget(target)) return
+    const input: ContextInput = {
       project,
       level,
       budget,
@@ -63,25 +90,76 @@ function Builder({
       exclude,
     }
     setBusy(true)
+    setCopied(false)
     try {
-      const result = await operate(session.id, "context", input)
-      setPreview({ ...result, request: input, mode: stats.privacy })
+      const result = await prepare(session.id, input, stats.privacy, canTrack ? target : undefined)
+      setPreview(result)
       setDraft(result.text)
       setExcluded(exclude)
     } catch (reason) {
+      reset()
       notify(explain(reason, t), true)
     } finally {
       setBusy(false)
     }
   }
   function reset() {
+    setCopied(false)
     setPreview(null)
     setDraft("")
-    setExcluded([])
   }
   function submit(event: FormEvent) {
     event.preventDefault()
-    void generate([])
+    void generate(excluded)
+  }
+  async function clear() {
+    if (!project || !target || !canTrack || busy || dirty || !validTarget(target)) return
+    setBusy(true)
+    try {
+      const { cleared } = await operate(session.id, "clear_handoffs", {
+        project,
+        destination: target.destination,
+      })
+      setTarget({ ...target, retained: false })
+      reset()
+      notify(t("Cleared source confirmations", "عدد التأكيدات المحذوفة") + " · " + cleared)
+    } catch (reason) {
+      notify(explain(reason, t), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function confirm() {
+    if (!copied || busy || dirty || !copyAllowed || !preview?.handoff?.review) return
+    const { options, review } = preview.handoff
+    setBusy(true)
+    try {
+      const receipt = await operate(session.id, "confirm_handoff", { options, review })
+      reset()
+      setTarget({
+        destination: options.destination,
+        valid_minutes: options.valid_minutes,
+        retained: false,
+      })
+      notify(
+        t("Handoff recorded until", "سُجّلت المشاركة حتى") +
+          " " +
+          date(receipt.expires, prefs.language, true),
+      )
+    } catch {
+      reset()
+      allowCopy(false)
+      refresh()
+      notify(
+        t(
+          "Handoff not recorded. Check your sources and privacy profile, then prepare a new preview.",
+          "لم تُسجّل المشاركة. تحقّق من المصادر والخصوصية ثم أعد المعاينة.",
+        ),
+        true,
+      )
+    } finally {
+      setBusy(false)
+    }
   }
   async function copy() {
     if (
@@ -94,15 +172,22 @@ function Builder({
     )
       return
     setBusy(true)
+    setCopied(false)
     // The CLI or another local client can restrict a source while this draft is
     // open. Regenerate it under the live vault policy before releasing any text.
     const validation = (async () => {
-      const fresh = await operate(session.id, "context", preview.request)
+      const fresh = await prepare(
+        session.id,
+        preview.request,
+        preview.mode,
+        preview.handoff?.options,
+      )
       const current = await operate(session.id, "stats", undefined)
       if (
         !text.current ||
         current.privacy === "local_only" ||
         current.privacy !== preview.mode ||
+        fresh.handoff?.review !== preview.handoff?.review ||
         fresh.text !== preview.text ||
         JSON.stringify(fresh.sources) !== JSON.stringify(preview.sources)
       ) {
@@ -119,6 +204,7 @@ function Builder({
         await validation
         await navigator.clipboard.writeText(draft)
       }
+      setCopied(!dirty && !!preview.handoff?.review)
       notify(
         t(
           "Copied to the system clipboard. Paste only after checking the destination.",
@@ -178,6 +264,10 @@ function Builder({
               change={(id) => {
                 setProject(id)
                 setScope(false)
+                setExcluded([])
+                setTarget(undefined)
+                setAccount("")
+                setDestination("")
               }}
             />
           </label>
@@ -241,7 +331,17 @@ function Builder({
               />
             </label>
           )}
-          <button className="btn primary" type="submit" disabled={!project || !stats}>
+          {canTrack && <HandoffFields target={target} change={setTarget} clear={clear} />}
+          {excluded.length > 0 && (
+            <button type="button" className="link" onClick={() => void generate([])}>
+              {t("Restore excluded sources", "إعادة المصادر المستبعدة")} ({excluded.length})
+            </button>
+          )}
+          <button
+            className="btn primary"
+            type="submit"
+            disabled={!project || !stats || !validTarget(target)}
+          >
             <Layers3 />
             {busy ? t("Preparing…", "جارٍ الإعداد…") : t("Prepare preview", "إعداد المعاينة")}
           </button>
@@ -255,7 +355,9 @@ function Builder({
       </form>
       <section className="panel preview">
         <header className="section-heading">
-          <h2>{t("Editable preview", "معاينة قابلة للتحرير")}</h2>
+          <h2 tabIndex={-1} ref={previewTitle}>
+            {t("Editable preview", "معاينة قابلة للتحرير")}
+          </h2>
           <span className={estimated > budget ? "error-text" : "muted"}>
             {t("Est.", "تقدير")}{" "}
             <bdi>
@@ -263,6 +365,17 @@ function Builder({
             </bdi>
           </span>
         </header>
+        {preview?.handoff && (
+          <p className="handoff-summary" role="status">
+            <bdi>{preview.handoff.options.destination}</bdi>
+            {" · "}
+            {preview.handoff.options.retained
+              ? t("Previously shared excerpts skipped", "عدد المقتطفات السابقة المتجاوزة") +
+                " · " +
+                preview.handoff.skipped
+              : t("Full preview", "معاينة كاملة")}
+          </p>
+        )}
         {!preview ? (
           <Empty
             icon={Layers3}
@@ -285,7 +398,10 @@ function Builder({
                     maxLength={20000}
                     value={draft}
                     disabled={busy}
-                    onChange={(e) => setDraft(e.target.value)}
+                    onChange={(e) => {
+                      setCopied(false)
+                      setDraft(e.target.value)
+                    }}
                   />
                   <p className="hint">
                     {t(
@@ -325,32 +441,34 @@ function Builder({
                     </div>
                   ) : (
                     <>
-                      <div className="two-fields">
-                        <label className="field">
-                          {t("Destination", "الوجهة")}
-                          <input
-                            dir="auto"
-                            placeholder={t("Optional label", "اسم اختياري")}
-                            maxLength={80}
-                            value={destination}
-                            onChange={(e) => setDestination(e.target.value)}
-                          />
-                        </label>
-                        <label className="field">
-                          {t("Account", "الحساب")}
-                          <input
-                            dir="auto"
-                            placeholder={t("Optional label", "اسم اختياري")}
-                            maxLength={80}
-                            value={account}
-                            onChange={(e) => setAccount(e.target.value)}
-                          />
-                        </label>
-                      </div>
+                      {!preview.handoff && (
+                        <div className="two-fields">
+                          <label className="field">
+                            {t("Destination", "الوجهة")}
+                            <input
+                              dir="auto"
+                              placeholder={t("Optional label", "اسم اختياري")}
+                              maxLength={80}
+                              value={destination}
+                              onChange={(e) => setDestination(e.target.value)}
+                            />
+                          </label>
+                          <label className="field">
+                            {t("Account", "الحساب")}
+                            <input
+                              dir="auto"
+                              placeholder={t("Optional label", "اسم اختياري")}
+                              maxLength={80}
+                              value={account}
+                              onChange={(e) => setAccount(e.target.value)}
+                            />
+                          </label>
+                        </div>
+                      )}
                       <p className="hint">
                         {t(
-                          "These labels are reminders. Mnemos only copies the preview and cannot check the receiving account. Clipboard history may retain a copy.",
-                          "الأسماء للتذكير فقط. ينسخ التطبيق المعاينة فقط ولا يمكنه التحقق من الحساب المستلِم. قد تحتفظ الحافظة بنسخة.",
+                          "Check the receiving account before pasting. Mnemos cannot verify the destination. Clipboard history may retain a copy.",
+                          "تحقّق من الحساب قبل اللصق. لا يمكن للتطبيق التحقق من الوجهة. قد تحتفظ الحافظة بنسخة.",
                         )}
                       </p>
                       <button
@@ -361,6 +479,21 @@ function Builder({
                         <Copy />
                         {t("Copy context", "نسخ السياق")}
                       </button>
+                      {preview.handoff && dirty && (
+                        <p className="hint">
+                          {t(
+                            "Edited drafts cannot be recorded as shared.",
+                            "لا يمكن تسجيل مشاركة المسودات المعدّلة.",
+                          )}
+                        </p>
+                      )}
+                      {copied && preview.handoff && !dirty && (
+                        <ConfirmHandoff
+                          target={preview.handoff.options}
+                          busy={busy}
+                          confirm={confirm}
+                        />
+                      )}
                     </>
                   )}
                 </div>
@@ -393,11 +526,22 @@ function Builder({
             ) : (
               <Empty
                 icon={Layers3}
-                title={t("No eligible excerpts", "لا توجد مقتطفات مناسبة")}
-                detail={t(
-                  "Try a different focus, increase the budget or check project contents.",
-                  "غيّر كلمات التركيز أو ارفع الميزانية أو راجع محتويات المشروع.",
-                )}
+                title={
+                  preview.handoff?.skipped
+                    ? t("No new excerpts", "لا توجد مقتطفات جديدة")
+                    : t("No eligible excerpts", "لا توجد مقتطفات مناسبة")
+                }
+                detail={
+                  preview.handoff?.skipped
+                    ? t(
+                        "All selected excerpts were previously confirmed. Turn off skipping to see the full preview.",
+                        "سبق تأكيد المقتطفات المحددة. عطّل التجاوز لعرض المعاينة كاملة.",
+                      )
+                    : t(
+                        "Try a different focus, increase the budget or check project contents.",
+                        "غيّر كلمات التركيز أو ارفع الميزانية أو راجع محتويات المشروع.",
+                      )
+                }
               />
             )}
           </>

@@ -65,7 +65,13 @@ function Content({ page }: { page: Page }) {
         <Thread key={page.conversation} conversation={page.conversation} message={page.message} />
       )
     case "context":
-      return <ContextBuilder project={page.project} conversation={page.conversation} />
+      return (
+        <ContextBuilder
+          key={page.project + "/" + page.conversation?.id}
+          project={page.project}
+          conversation={page.conversation}
+        />
+      )
     case "local_ai":
       return (
         <Suspense fallback={<Load pending={true} error={undefined} />}>
@@ -108,6 +114,7 @@ export function Workspace({ session, prefs, change, lock }: Props) {
   const notify = useCallback((message: string, error = false) => setToast({ message, error }), [])
   const go = useCallback((next: Page) => {
     show(null)
+    setToast(null)
     setPage(next)
   }, [])
 
@@ -229,7 +236,7 @@ export function Workspace({ session, prefs, change, lock }: Props) {
           <div className="rail-head">
             <button
               className="brand"
-              aria-label={t("Mnemos home", "الرئيسية")}
+              aria-label={t("Mnemos home", "صفحة Mnemos الرئيسية")}
               onClick={() => go({ view: "overview" })}
             >
               <img src={Mark} width="30" height="30" alt="" />

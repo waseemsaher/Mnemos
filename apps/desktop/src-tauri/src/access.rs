@@ -35,6 +35,42 @@ pub enum Access {
     Write,
 }
 
+// Keep previews read-only. Confirmation is a different UI operation that
+// references a review code, never editable text, an account or a remote URL.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HandoffOptions {
+    project: u64,
+    destination: String,
+    retained: bool,
+    valid_minutes: u16,
+    level: u8,
+    budget: u16,
+    query: Option<String>,
+    conversation: Option<u64>,
+    exclude: Vec<u64>,
+}
+
+impl HandoffOptions {
+    fn request(self, review: Option<String>) -> Reply<Value> {
+        if self.destination.len() > 64
+            || self.exclude.len() > 100
+            || self.query.as_ref().is_some_and(|q| q.len() > 1024)
+            || review
+                .as_ref()
+                .is_some_and(|s| s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err("invalid");
+        }
+        let mut value = normalize(self)?;
+        value["op"] = Value::from("handoff");
+        if let Some(review) = review {
+            value["confirm_shared"] = Value::from(review);
+        }
+        Ok(value)
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
@@ -138,6 +174,17 @@ pub enum Request {
         query: Option<String>,
         conversation: Option<u64>,
     },
+    PreviewHandoff {
+        options: HandoffOptions,
+    },
+    ConfirmHandoff {
+        options: HandoffOptions,
+        review: String,
+    },
+    ClearHandoffs {
+        project: u64,
+        destination: String,
+    },
     Files {
         project: Option<u64>,
         limit: u16,
@@ -233,6 +280,16 @@ fn normalize(request: impl Serialize) -> Reply<Value> {
 impl Request {
     pub fn validate(input: Value) -> Reply<Value> {
         let request: Self = serde_json::from_value(input).map_err(|_| "invalid")?;
+        match request {
+            Self::PreviewHandoff { options } => return options.request(None),
+            Self::ConfirmHandoff { options, review } => return options.request(Some(review)),
+            Self::ClearHandoffs {
+                ref destination, ..
+            } if destination.len() > 64 => {
+                return Err("invalid");
+            }
+            _ => {}
+        }
         if let Self::Import {
             format: Format::Legacy | Format::File,
             ..
@@ -408,5 +465,25 @@ mod tests {
     fn missing_optional_scope_is_omitted_from_the_core_request() {
         let request = json!({"op":"conversations","limit":10,"offset":0});
         assert_eq!(Request::validate(request.clone()).unwrap(), request);
+    }
+
+    #[test]
+    fn a_desktop_preview_cannot_write_confirmation_metadata() {
+        let options = json!({"project":1,"destination":"orbit-8","retained":false,
+            "valid_minutes":60,"level":2,"budget":500,"exclude":[]});
+        let mut preview = json!({"op":"preview_handoff","options":options});
+        let request = Request::validate(preview.clone()).unwrap();
+        assert_eq!(request["op"], "handoff");
+        assert!(request.get("confirm_shared").is_none());
+        assert!(Request::validate(request).is_err());
+        preview["options"]["confirm_shared"] = json!("a".repeat(64));
+        assert!(Request::validate(preview).is_err());
+        let mut confirm = json!({"op":"confirm_handoff","options":options,"review":"wrong"});
+        assert!(Request::validate(confirm.clone()).is_err());
+        confirm["review"] = json!("e".repeat(64));
+        let request = Request::validate(confirm.clone()).unwrap();
+        assert_eq!(request["confirm_shared"], confirm["review"]);
+        confirm["options"]["recipient"] = json!("external");
+        assert!(Request::validate(confirm).is_err());
     }
 }

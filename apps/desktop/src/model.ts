@@ -36,6 +36,8 @@ export type Exception = {
 }
 export type PrivacyReport = {
   mode: Profile
+  confirmed_handoffs: number
+  confirmed_tokens: number
   sensitive: number
   memories: number
   permissions: Grant[]
@@ -123,6 +125,19 @@ export type Prepared = {
   estimated_tokens: number
   sources: { conversation: number; message: number; title: string; source: string }[]
 }
+export type ContextInput = {
+  project: number
+  budget: number
+  level: number
+  query?: string
+  conversation?: number
+  exclude: number[]
+}
+export type HandoffOptions = ContextInput & {
+  destination: string
+  retained: boolean
+  valid_minutes: number
+}
 export type VaultFile = {
   id: number
   project: number
@@ -155,21 +170,20 @@ export type Queries = {
   conversations: [PageRequest & Filters, Conversation[]]
   messages: [PageRequest & { conversation: number }, Message[]]
   search: [PageRequest & Filters & { query: string }, Hit[]]
-  context: [
-    {
-      project: number
-      budget: number
-      level: number
-      query?: string
-      conversation?: number
-      exclude?: number[]
-    },
-    Prepared,
+  context: [ContextInput, Prepared]
+  preview_handoff: [
+    { options: HandoffOptions },
+    Prepared & { review?: string; omitted_as_retained: number; privacy: Profile },
   ]
   files: [PageRequest & Scope, VaultFile[]]
   verify: [undefined, { ok: true }]
 }
 export type Operations = Queries & {
+  confirm_handoff: [
+    { options: HandoffOptions; review: string },
+    { confirmed: true; sources: number; estimated_tokens: number; expires: number },
+  ]
+  clear_handoffs: [{ project: number; destination: string }, { cleared: number }]
   permit: [{ project: number; client: string; access: Access; minutes?: number }, Grant]
   exclude: [
     { project: number; client: string; kind?: string; conversation?: number; blocked: boolean },
