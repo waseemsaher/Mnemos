@@ -40,6 +40,10 @@ async function send(method, params) {
 try {
   cli('init')
   cli('project', 'Orbit')
+  cli('project', 'Harbor')
+  cli('project', 'Hidden')
+  cli('permit','--client','browser','--project','2','--access','read')
+  cli('permit','--client','browser','--project','3','--access','deny')
   execFileSync(process.execPath, ['scripts/register.mjs', 'firefox', join(bin, 'mnemos-native')], { env })
   mkdirSync(profile)
   const prefs = {
@@ -98,7 +102,7 @@ try {
   }
   assert.equal(outcome, '#passed')
   assert.equal(cli('stats').conversations, 1)
-  console.log('Passed Firefox', session.capabilities.browserVersion, 'local native import, search, preview and lock.')
+  console.log('Passed Firefox', session.capabilities.browserVersion, 'English and Arabic, recent projects, read-only access, native import, search, preview and lock.')
 } finally {
   socket?.close()
   if (ff?.pid && ff.exitCode === null && ff.signalCode === null) {

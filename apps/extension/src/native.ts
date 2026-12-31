@@ -3,6 +3,14 @@ import type { Source } from './adapters.js'
 // Only the popup holds this port. No service worker, browser storage or page script.
 export const HOST = 'io.github.waseemsaher.mnemos'
 export type Mode = 'local' | 'review' | 'incognito'
+export type Project = { id: number; name: string }
+export type Policy = {
+  id: number
+  access: 'read' | 'write'
+  privacy: 'standard' | 'private_cloud' | 'local_only'
+  can_import: boolean
+  can_context: boolean
+}
 export type ContextRequest = {
   op: 'context'
   project: number
@@ -15,6 +23,8 @@ export type ContextRequest = {
 type Request =
   | { op: 'hello' }
   | { op: 'unlock'; mode: Mode; passphrase: string }
+  | { op: 'recent_projects' }
+  | { op: 'project_info'; project: number }
   | { op: 'search'; project: number; query: string }
   | { op: 'import'; project: number; title: string; source: Source; data: string; sensitive: boolean }
   | ContextRequest
@@ -29,7 +39,9 @@ export type Hit = {
 
 interface Results {
   hello: { protocol: number }
-  unlock: { id: number; name: string }[]
+  unlock: Project[]
+  recent_projects: Project[]
+  project_info: Policy
   search: Hit[]
   import: { accepted: boolean }
   context: {

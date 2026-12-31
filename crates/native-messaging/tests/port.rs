@@ -157,3 +157,99 @@ fn native_process_enforces_scopes_modes_and_current_consent() {
     );
     finish(share);
 }
+
+#[test]
+fn live_policy_and_recent_suggestions_are_bounded_by_the_unlocked_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut owner = Vault::create(&dir.path().join("Mnemos/memory.vault"), PASSPHRASE).unwrap();
+    for name in ["Atlas", "Lumen", "Tide", "Orbit", "Harbor"] {
+        owner.execute(json!({"op":"project","name":name})).unwrap();
+    }
+    let grant = |project: u64, access: &str| json!({"op":"permit","project":project,"client":"browser","access":access});
+    owner.execute(grant(5, "deny")).unwrap();
+    let mut child = host(dir.path(), ORIGIN);
+    let recent = json!({"op":"recent_projects"});
+    let info = json!({"op":"project_info","project":1});
+    let context = json!({"op":"context","project":1,"budget":500,"level":2});
+    let save = json!({"op":"import","project":1,"source":"other","title":"Reading","data":"Summer map","sensitive":false});
+    let search = json!({"op":"search","project":1,"query":"Summer"});
+    for request in [recent.clone(), info.clone()] {
+        assert_eq!(send(&mut child, request)["error"], "locked");
+    }
+    let unlock = |mode: &str| json!({"op":"unlock","passphrase":PASSPHRASE,"mode":mode});
+    let choices = send(&mut child, unlock("review"));
+    assert_eq!(choices["data"].as_array().unwrap().len(), 4);
+    assert!(!choices.to_string().contains("Harbor"));
+    assert_eq!(
+        send(&mut child, recent.clone())["data"],
+        json!([
+        {"id":4,"name":"Orbit"},{"id":3,"name":"Tide"},{"id":2,"name":"Lumen"}])
+    );
+    assert_eq!(
+        send(&mut child, info.clone())["data"],
+        json!({
+            "id":1,"privacy":"standard","access":"write","can_import":true,"can_context":true
+        })
+    );
+    owner.execute(grant(5, "write")).unwrap();
+    owner.execute(grant(4, "ask")).unwrap();
+    assert_eq!(
+        send(&mut child, json!({"op":"project_info","project":5}))["error"],
+        "project"
+    );
+    assert_eq!(
+        send(&mut child, recent.clone())["data"],
+        json!([
+        {"id":3,"name":"Tide"},{"id":2,"name":"Lumen"},{"id":1,"name":"Atlas"}])
+    );
+    owner.execute(grant(1, "read")).unwrap();
+    assert_eq!(send(&mut child, info.clone())["data"]["can_import"], false);
+    assert_eq!(send(&mut child, save.clone())["error"], "read_only");
+    owner.execute(grant(1, "write")).unwrap();
+    let exclude = |blocked: bool| json!({"op":"exclude","project":1,"client":"browser","kind":"conversation","blocked":blocked});
+    owner.execute(exclude(true)).unwrap();
+    assert_eq!(send(&mut child, info.clone())["data"]["can_import"], false);
+    assert_eq!(send(&mut child, save.clone())["error"], "imports_blocked");
+    owner.execute(exclude(false)).unwrap();
+    owner
+        .execute(json!({"op":"privacy","mode":"private_cloud"}))
+        .unwrap();
+    assert_eq!(
+        send(&mut child, info.clone())["data"]["privacy"],
+        "private_cloud"
+    );
+    assert_eq!(
+        send(&mut child, save.clone())["data"],
+        json!({"accepted":true})
+    );
+    assert_eq!(send(&mut child, search.clone())["data"], json!([]));
+    assert_eq!(
+        owner
+            .execute(json!({"op":"conversation","conversation":1}))
+            .unwrap()["sensitive"],
+        true
+    );
+    owner
+        .execute(json!({"op":"privacy","mode":"local_only"}))
+        .unwrap();
+    assert_eq!(send(&mut child, info.clone())["data"]["can_context"], false);
+    assert_eq!(send(&mut child, context.clone())["error"], "local_only");
+    owner.execute(grant(1, "deny")).unwrap();
+    for request in [info.clone(), save.clone(), search, context] {
+        assert_eq!(
+            send(&mut child, request),
+            json!({"ok":false,"error":"project_access"})
+        );
+    }
+    assert!(!send(&mut child, recent).to_string().contains("Atlas"));
+    owner.execute(grant(1, "write")).unwrap();
+    owner
+        .execute(json!({"op":"privacy","mode":"standard"}))
+        .unwrap();
+    assert!(send(&mut child, unlock("incognito"))["ok"] == true);
+    let restricted = send(&mut child, info);
+    assert_eq!(restricted["data"]["can_import"], false);
+    assert_eq!(restricted["data"]["can_context"], false);
+    assert_eq!(send(&mut child, save)["error"], "denied");
+    finish(child);
+}

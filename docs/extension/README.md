@@ -2,11 +2,11 @@
 
 The experimental popup saves pasted text, searches the default local vault, and prepares editable context for another conversation. Its only browser permission is `nativeMessaging`. The extension has no page access, background worker, network client, clipboard reader running in the background, or model. Opening the popup starts a local Rust process. Closing the popup closes its port.
 
-| Search an authorized project | Review a draft before copying |
+| Search in Arabic | Review a draft in English |
 | --- | --- |
-| ![Arabic search returning a synthetic storage decision](search.png) | ![Editable continuation preview with a token estimate](review.png) |
+| ![Arabic search returning a synthetic storage decision](search-ar.png) | ![Editable continuation preview with a token estimate](review.png) |
 
-Both images show the built Chromium popup page with a fictional encrypted vault.
+Both images show the built Chromium popup page with a fictional encrypted vault. See the [English search view](search.png) for the same result. Package `0.2.0-alpha.1` uses numeric manifest version `0.2.0` in both browsers and exposes the full prerelease label in Chromium’s `version_name`.
 
 ## Build and install on Linux
 
@@ -39,11 +39,13 @@ For Windows, automatic registration is unavailable. `node scripts/register.mjs c
 
 ## Continue work
 
-1. Copy a short passage that you have permission to save. Open Mnemos, choose a session mode, unlock the default vault and select a project. With multiple projects you must pick one explicitly.
+The popup starts in Arabic for an Arabic browser locale and in English otherwise. Press **العربية** or **English** to switch languages without changing the draft. The selection lasts until the popup closes. Interface direction follows the language, while searches, titles and transcripts use each field’s text direction.
+
+1. Copy a passage that you have permission to save. Open Mnemos, choose a session mode and unlock the default vault. With multiple projects you must pick one explicitly. Select from the list or press **Recent projects** to request up to three permitted projects ordered by recent activity. Use Tab and Enter to select a suggestion. There is no periodic refresh.
 2. In **Save**, select **ChatGPT** or **Other**, type a title, and paste up to 128 KiB of text. The popup stores it as a manual transcript. It does not guess who wrote each message. Keep **Mark sensitive** checked to exclude this conversation from all extension searches and context. Uncheck only for text you want available for reuse. The core can still mark likely secrets sensitive.
 3. In **Review & copy** mode, search for a keyword and select **Continue conversation**. Or open **Continue** directly to prepare a project-wide excerpt, optionally focused by keywords. Choose detail L0–L4 and a budget from 250 to 5,000 estimated tokens. Enter a destination app and account reminder. That label stays in the popup and cannot authenticate the destination.
 4. Inspect the source list. Removing an item rebuilds the draft and can reveal other matching excerpts. Remove sources before making edits. Review the exact text, including any embedded instructions, and edit or delete unwanted lines. The estimate rounds UTF-8 byte count divided by three up to the next integer. Provider token counts can differ.
-5. Press **Copy approved text**. Mnemos asks the core to recheck the original sources first. If the prepared context changed, generate a new preview. Paste manually into the intended conversation and check the receiving account before sending. If the browser blocks clipboard access, review and copy the selected text manually.
+5. Press **Copy approved text**. Mnemos checks the current privacy profile and asks the core to rebuild the original context. Changed sources or profile require a new review. The popup also blocks oversized drafts, invisible direction overrides and some credential patterns. Inspect all text yourself because pattern checks miss some secrets. Paste manually into the intended conversation and check the receiving account before sending. If the browser blocks clipboard access, review and copy the selected text manually.
 
 A clipboard manager or operating system can retain or synchronize copies. Closing the popup cannot clear those copies. Mnemos leaves external provider history, training, memory, and retention settings untouched. Pasting context into an AI service may incur token costs.
 
@@ -51,22 +53,32 @@ A clipboard manager or operating system can retain or synchronize copies. Closin
 
 | Session mode | Search shareable text | Save pasted text | Prepare and copy context |
 | --- | --- | --- | --- |
-| Local only, default | Yes | Yes | No |
+| Local session, default | Yes | Yes | No |
 | Review & copy | Yes | Yes | Explicit approval |
 | Incognito | Yes | No | No |
 
-The mode applies to this popup session only. Incognito grants read-only access to existing shareable records. Browser private windows are disabled in the manifests. The popup never reads an AI account or a website. Keep personal and organizational data in separate vaults. Only projects permitted for the browser in the **default** vault appear after unlock, up to 500. The host rechecks [access](../PERMISSIONS.md) before each operation. The vault’s Local Only profile blocks browser context even in Review mode. For other vaults, use the desktop app or CLI.
+These session choices apply **within** the vault’s [current access rules](../PERMISSIONS.md). Incognito grants read-only access to existing shareable records. Browser private windows are disabled in the manifests. The popup never reads an AI account or website. Keep personal and organizational data in separate vaults. Only the **default** vault is accessible from the popup. Use the desktop app or CLI for other vaults.
 
-The session locks on popup close, explicit **Lock**, or about two minutes after the last native operation. Typing alone does not extend the deadline. Select **Keep open** when the warning appears. Unsaved drafts are discarded on lock or project change. The host independently closes an idle port after 120 seconds. The browser can still retain data outside the extension's control, including crash reports or password manager entries. JavaScript memory cannot be reliably zeroized.
+| Vault setting or project rule | Effect in the popup |
+| --- | --- |
+| Standard | The session mode and project rules determine available actions. |
+| Private Cloud | New saves are sensitive. The checkbox stays checked. Existing records keep their settings. No cloud connection is opened. |
+| Local Only | Context preparation and approved copying are blocked even in Review mode. Permitted searches and saves still work. |
+| Read-only browser grant or excluded conversation category | Save is hidden. A notice explains the restriction. Searches respect exclusions. |
+| Denied, pending approval, expired or unavailable project | The project is omitted at unlock. If access is lost during use, the next request for that project locks the popup. Check browser permissions before reconnecting. |
+
+Unlock loads up to 500 permitted project names. Recent suggestions are limited to projects both in that list and still permitted when requested. Reconnect to refresh the full list. The core rechecks each search, save and context request. Changes cannot retract text that has already been displayed or copied.
+
+Closing the popup, pressing **Lock** or leaving it idle for about two minutes clears application drafts. Unsaved drafts are also discarded on project change. Typing alone does not extend the deadline. Select **Keep open** when the warning appears to recheck the selected project and any open preview. The browser timer locks after 115 seconds and the native host independently closes an idle port after 120 seconds. The browser can still retain data outside the extension’s control, including crash reports or password manager entries. JavaScript memory cannot be reliably zeroized.
 
 ## Protocol and platform coverage
 
-The [native host](../../crates/native-messaging/src) accepts length-prefixed UTF-8 JSON on standard input and output only. The four-byte unsigned length uses native byte order. Each frame is limited to 900 KiB. Protocol 2 returns the same save acknowledgment for new and duplicate entries. Install the host and popup from the same revision. The protocol allows a handshake, default-vault unlock with project listing, project-scoped search of at most ten hits, pasted text import, and shareable context. A conversation filter must match a hit in the last search. The host rejects arbitrary core operations, extra fields, paths, raw SQL, file access and backup commands. Browser IDs restrict browser-mediated launches. Local processes can spoof arguments, so an independent passphrase is still required. The Chromium manifest contains a public development identifier. It conveys no signing authority.
+The [native host](../../crates/native-messaging/src) accepts length-prefixed UTF-8 JSON on standard input and output only. The four-byte unsigned length uses native byte order. Each frame is limited to 900 KiB. Protocol 2 returns the same save acknowledgment for new and duplicate entries. Install the host and popup from the same revision. The protocol allows a handshake, default-vault unlock with project listing, recent suggestions, project policy lookup, project-scoped search of at most ten hits, pasted text import and shareable context. After unlock, `recent_projects` returns only IDs and names. `project_info` accepts one project ID and returns `id`, `privacy`, `access`, `can_import` and `can_context`. These flags include session restrictions. A conversation filter must match a hit in the last search. The host rejects arbitrary core operations, extra fields, paths, raw SQL, file access and backup commands. Browser IDs restrict browser-mediated launches. Local processes can spoof arguments, so an independent passphrase is still required. The Chromium manifest contains a public development identifier. It conveys no signing authority.
 
 | Browser or adapter | Status | Verified scope |
 | --- | --- | --- |
-| Chromium 159.0.8154.58 on Linux | Experimental | Headless unpacked popup page, real host, unlock, import, Arabic search, context editing, clipboard write and paste, revocation, modes and lock |
-| Firefox 159.0 Playwright build on Linux | Experimental | Temporary instrumented copy, real host, unlock, import, Arabic search, context preview and lock. Clipboard workflow unverified |
+| Chromium 159.0.8154.58 on Linux | Experimental | Headless unpacked popup page, real host, English and Arabic, keyboard project suggestions, import, search, context editing, clipboard write and paste, live access changes, profiles, modes and simulated idle timeout |
+| Firefox 159.0 Playwright build on Linux | Experimental | Temporary instrumented copy, real host, English and Arabic, recent suggestions, read-only access, import, search, context preview and lock. Clipboard workflow unverified |
 | Chrome, Brave, Edge | Planned runtime validation | Chromium build, per-user Linux manifest generation tested using temporary directories |
 | ChatGPT | Manual only | Pasted synthetic transcript with a source label. Continuation uses clipboard and manual paste |
 | Other providers | Generic text | User-pasted text. No account detection, site integration or automatic capture |
@@ -77,7 +89,7 @@ For registration details see [Chrome native messaging](https://developer.chrome.
 
 ## Verification and resource use
 
-Run from the repository root after the build above. Set `CHROMIUM` and `FIREFOX` to browser executables on your system. The integration tests create temporary profiles, isolated homes, and a synthetic vault. Firefox uses a test-only install handler and driver in a temporary copy to open and exercise the popup. The distributed build contains neither script. These tests use popup pages, without automating toolbar placement or store installation.
+Run from the repository root after the build above. Set `CHROMIUM` and `FIREFOX` to browser executables on your system. The integration tests create temporary profiles, isolated homes, and a synthetic vault. Firefox uses a test-only install handler and driver in a temporary copy to open and exercise the popup. The distributed build contains neither script. These tests use popup pages, without automating toolbar placement or store installation. Chromium advances the page clock to test the lock warning and expiration. Set `MNEMOS_SCREENSHOTS` to an empty output directory for the Chromium test to capture the synthetic popup views.
 
 ```sh
 cargo test --locked -p mnemos-native-messaging
@@ -89,19 +101,20 @@ FIREFOX=/usr/bin/firefox npm run test:firefox
 CHROMIUM=/usr/lib/chromium/chromium npm run bench:browser
 ```
 
-The [benchmark](../../apps/extension/scripts/benchmark.mjs) alternates the order of six pairs of fresh headless Chromium profiles with and without the unpacked extension. It sums Linux proportional set size (PSS) for browser-reported processes one second after warming up a synthetic text field, **before opening the popup**. A separate process bench launches the optimized host over stdio, unlocks an encrypted one-message fixture, repeats an Arabic search and context request 100 times, then measures idle CPU and resident set size (RSS).
+The [benchmark](../../apps/extension/scripts/benchmark.mjs) alternates the order of six pairs of fresh headless Chromium profiles with and without the unpacked extension. It sums Linux proportional set size (PSS) for browser-reported processes one second after warming up a synthetic text field, **before opening the popup**. A separate test launches the optimized host over stdio and unlocks an encrypted one-message fixture. Each of 100 iterations requests recent projects, runs an Arabic search and prepares context. Search and context each include one additional policy check over stdio as performed by the popup. The test then measures idle CPU and resident set size (RSS).
 
 Measured on Linux 7.3.6-17-omarchy, Ryzen 5 5625U, 15,324 MiB RAM, Chromium 159.0.8154.58 with GPU disabled, Node.js 26.15.0 and Rust 1.101.0. These results are one development run on a shared machine.
 
 | Measurement | Observed |
 | --- | --- |
-| Paired whole-browser PSS differences, KiB | −545, +1,776, −401, +1,203, +11,011, +1,128 |
-| Mean PSS difference, popup closed | +2,362 KiB |
-| Keydown to input p50 / p95 / p99, 1,200 events each | Baseline 0.1 / 0.3 / 0.3 ms. Installed 0.1 / 0.2 / 0.3 ms |
-| Native host RSS, idle / peak | 12,856 / 12,856 KiB |
-| Native host quiet CPU interval | 0 recorded ticks at 100 Hz in 5.39 s |
-| Host spawn to handshake, one sample | 15.58 ms |
-| Warm search round trip p50 / p95 / p99 | 0.195 / 0.285 / 0.338 ms |
-| Warm context round trip p50 / p95 / p99 | 0.181 / 0.267 / 0.312 ms |
+| Paired whole-browser PSS differences, KiB | +8,330, +1,001, −386, +1,432, +625, +306 |
+| Mean PSS difference, popup closed | +1,885 KiB |
+| Keydown to input p50 / p95 / p99, 1,200 events each | Baseline 0.4 / 0.7 / 1.1 ms. Installed 0.4 / 0.8 / 2.0 ms |
+| Native host RSS, idle / peak | 12,644 / 12,644 KiB |
+| Native host quiet CPU interval | 0 recorded ticks at 100 Hz in 5.00 s |
+| Host spawn to handshake, one sample | 11.75 ms |
+| Warm recent projects p50 / p95 / p99 | 0.321 / 0.609 / 1.702 ms |
+| Warm policy check and search p50 / p95 / p99 | 2.365 / 3.370 / 3.852 ms |
+| Warm policy check and context p50 / p95 / p99 | 1.333 / 2.026 / 3.657 ms |
 
-Whole-browser variance can move the paired difference in either direction. Keyboard event timing excludes rendering and real provider pages. Zero reported CPU ticks means usage was below measurement resolution. The tiny fixture measures local IPC and warm queries. Run larger [core benchmarks](../BENCHMARKS.md) before drawing conclusions about large collections. Popup-open browser memory, real-world site latency and non-Linux performance remain unmeasured.
+Whole-browser variance can move the paired difference in either direction. The installed browser had a higher p99 in this run. Keyboard event timing excludes rendering and real provider pages. This sample cannot establish the cause of the difference or rule out a typing delay. Zero reported CPU ticks means usage was below measurement resolution. The tiny fixture measures local IPC and warm queries. Run larger [core benchmarks](../BENCHMARKS.md) before drawing conclusions about large collections. Popup-open browser memory, real-world site latency and non-Linux performance remain unmeasured.

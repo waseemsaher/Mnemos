@@ -31,7 +31,7 @@ async function browserCase(enabled) {
   const home = mkdtempSync(join(tmpdir(), 'mnemos-browser-bench-'))
   let context
   try {
-    const args = ['--disable-gpu']
+    const args = ['--disable-gpu', '--disable-background-networking', '--proxy-server=http://127.0.0.1:1', '--host-resolver-rules=MAP * ~NOTFOUND']
     if (enabled) args.push('--load-extension=' + extension, '--disable-extensions-except=' + extension)
     context = await chromium.launchPersistentContext(join(home, 'profile'), {
       env: environment(home), executablePath: process.env.CHROMIUM || chromium.executablePath(),
@@ -114,13 +114,22 @@ async function hostCase() {
     })
     const search = []
     const context = []
+    const recent = []
     for (let i = 0; i < 100; i++) {
       const start = performance.now()
+      const projects = await request({op:'recent_projects'})
+      const ready = performance.now()
+      const read = await request({op:'project_info',project:1})
       const hits = await request({ op: 'search', query: 'مدار', project: 1 })
       const mid = performance.now()
+      const share = await request({op:'project_info',project:1})
       const preview = await request({ op: 'context', project: 1, budget: 500, level: 2 })
       context.push(performance.now() - mid)
-      search.push(mid - start)
+      search.push(mid - ready)
+      recent.push(ready - start)
+      assert.equal(projects.length,1)
+      assert.equal(read.id,1)
+      assert.equal(share.can_context,true)
       assert.equal(hits.length, 1)
       assert.match(preview.text, /SQLite/)
     }
@@ -134,7 +143,7 @@ async function hostCase() {
     const cpuTicks = ticks() - startTicks
     const status = proc('status')
     return {
-      startupMs, searchMs: stats(search), contextMs: stats(context),
+      startupMs, recentMs: stats(recent), searchMs: stats(search), contextMs: stats(context),
       idleRssKiB: Number(status.match(/^VmRSS:\s+(\d+)/m)[1]),
       peakRssKiB: Number(status.match(/^VmHWM:\s+(\d+)/m)[1]),
       cpuTicks, ticksPerSecond: hz, elapsedMs, idleOneCorePercent: 100_000 * cpuTicks / hz / elapsedMs

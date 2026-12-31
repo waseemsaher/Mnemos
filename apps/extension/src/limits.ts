@@ -1,3 +1,5 @@
+import { t } from './i18n.js'
+
 export function bytes(text: string): number {
   return new TextEncoder().encode(text).byteLength
 }
@@ -8,12 +10,14 @@ export function estimate(text: string): number {
 }
 
 export function previewWarning(text: string, budget: number): string {
-  if (estimate(text) > budget) return 'Shorten this draft to fit your budget.'
+  if (estimate(text) > budget) return t('tooLong')
   if (/[\u202a-\u202e\u2066-\u2069]/u.test(text)) {
-    return 'Remove invisible direction controls before copying.'
+    return t('bidi')
   }
-  if (/-----BEGIN [^\n]*PRIVATE KEY-----|\bBearer\s+\S{8,}/iu.test(text)) {
-    return 'Remove possible credentials before copying.'
+  if (/-----BEGIN [^\n]*PRIVATE KEY-----|\bBearer\s+\S{8,}/iu.test(text)
+    || /\b(?:password|passphrase|api[_-]?key|secret|access[_-]?token)\s*[:=]/iu.test(text)
+    || /\b(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{12,}/iu.test(text)) {
+    return t('secrets')
   }
   return ''
 }

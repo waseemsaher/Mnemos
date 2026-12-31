@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { bytes, estimate, previewWarning } from '../dist/chromium/limits.js'
+import { strings } from '../dist/chromium/i18n.js'
 import { HOST, Native } from '../dist/chromium/native.js'
 
 const ids = JSON.parse(readFileSync('identifiers.json', 'utf8'))
@@ -14,6 +15,8 @@ test('both MV3 artifacts have one permission and no page or background access', 
   for (const target of ['chromium', 'firefox']) {
     const manifest = JSON.parse(readFileSync('dist/' + target + '/manifest.json', 'utf8'))
     assert.equal(manifest.manifest_version, 3)
+    assert.equal(manifest.version, '0.2.0')
+    if (target === 'chromium') assert.equal(manifest.version_name, '0.2.0-alpha.1')
     assert.deepEqual(manifest.permissions, ['nativeMessaging'])
     assert.equal(manifest.incognito, 'not_allowed')
     assert.match(manifest.content_security_policy.extension_pages, /connect-src 'none'/)
@@ -36,6 +39,7 @@ test('estimate by UTF-8 bytes and block unsafe draft edits', () => {
   assert.match(previewWarning('مدار', 2), /budget/)
   assert.match(previewWarning('notes\u202e', 25), /direction/)
   assert.match(previewWarning('Bearer fictional-example', 25), /credentials/)
+  assert.match(previewWarning('password: [removed]', 25), /credentials/)
 })
 
 test('reject concurrent and stale messages after disconnect', async () => {
@@ -93,5 +97,17 @@ test('per-browser registration is restricted and never overwrites existing conte
     }
   } finally {
     rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('all popup labels and numeric substitutions have both language variants', () => {
+  const html = readFileSync('dist/chromium/popup.html', 'utf8')
+  const keys = [...html.matchAll(/data-(?:text|placeholder|aria)="(\w+)"/g)].map(m => m[1])
+  assert.ok(keys.length > 40)
+  for (const key of keys) assert.ok(Object.hasOwn(strings,key),key)
+  for (const [key, [en,ar]] of Object.entries(strings)) {
+    assert.match(en, /[a-zA-Z]/, key)
+    assert.match(ar, /[ء-ي]/u, key)
+    assert.deepEqual(ar.match(/\{\d+\}/g), en.match(/\{\d+\}/g), key)
   }
 })

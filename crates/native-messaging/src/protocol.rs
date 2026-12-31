@@ -33,6 +33,10 @@ enum Request {
         passphrase: Zeroizing<String>,
         mode: Mode,
     },
+    RecentProjects {},
+    ProjectInfo {
+        project: u64,
+    },
     Search {
         project: u64,
         query: String,
@@ -128,9 +132,77 @@ impl Session {
 }
 
 impl Unlocked {
+    // Policy is advisory to the UI. Every read and write also passes through
+    // the core's live client gate within the operation's own transaction.
+    fn project_info(&mut self, project: u64) -> Reply {
+        let info = self
+            .vault
+            .execute_as("browser", json!({"op":"project_info", "project":project}))
+            .map_err(|_| "project_access")?;
+        let privacy = info["privacy"]
+            .as_str()
+            .filter(|p| matches!(*p, "standard" | "private_cloud" | "local_only"))
+            .ok_or("failed")?;
+        let access = info["access"]
+            .as_str()
+            .filter(|s| matches!(*s, "read" | "write"))
+            .ok_or("failed")?;
+        Ok(json!({
+            "id":project,
+            "access":access,
+            "privacy":privacy,
+            "can_import":self.mode != Mode::Incognito && access == "write" && info["can_import"] == true,
+            "can_context":self.mode == Mode::Review && privacy != "local_only"
+        }))
+    }
+
+    fn action(&mut self, project: u64, operation: Value) -> Reply {
+        let import = operation["op"] == "import";
+        let context = operation["op"] == "context";
+        match self.vault.execute_as("browser", operation) {
+            Ok(result) => Ok(result),
+            Err(_) => {
+                // Return only stable error categories. Never echo request data,
+                // database diagnostics or the reason for an absent grant.
+                let policy = self.project_info(project)?;
+                if import && policy["access"] == "read" {
+                    Err("read_only")
+                } else if import && policy["can_import"] == false {
+                    Err("imports_blocked")
+                } else if context && policy["privacy"] == "local_only" {
+                    Err("local_only")
+                } else {
+                    Err("failed")
+                }
+            }
+        }
+    }
+
     fn execute(&mut self, request: Request) -> Reply {
         let project = match request {
-            Request::Context { project, .. }
+            Request::RecentProjects {} => {
+                // The core already orders by recent activity and applies grants.
+                // Never add a project to this session after it was unlocked.
+                let rows = self
+                    .vault
+                    .execute_as("browser", json!({"op":"projects"}))
+                    .map_err(|_| "failed")?;
+                return Ok(Value::Array(
+                    rows.as_array()
+                        .ok_or("failed")?
+                        .iter()
+                        .filter(|p| {
+                            p["id"]
+                                .as_u64()
+                                .is_some_and(|id| self.projects.contains(&id))
+                        })
+                        .take(3)
+                        .map(|p| json!({"id":p["id"],"name":p["name"]}))
+                        .collect(),
+                ));
+            }
+            Request::ProjectInfo { project }
+            | Request::Context { project, .. }
             | Request::Search { project, .. }
             | Request::Import { project, .. } => project,
             _ => return Err("invalid"),
@@ -139,21 +211,19 @@ impl Unlocked {
             return Err("project");
         }
         match request {
+            Request::ProjectInfo { .. } => self.project_info(project),
             Request::Search { query, .. } => {
                 self.hits.clear();
                 if !bounded(&query, 512) {
                     return Err("invalid");
                 }
-                let rows = self
-                    .vault
-                    .execute_as(
-                        "browser",
-                        json!({
-                            "op":"search", "project":project, "query":query,
-                            "limit":10, "shareable_only":true
-                        }),
-                    )
-                    .map_err(|_| "failed")?;
+                let rows = self.action(
+                    project,
+                    json!({
+                        "op":"search", "project":project, "query":query,
+                        "limit":10, "shareable_only":true
+                    }),
+                )?;
                 let mut hits = Vec::new();
                 for row in rows.as_array().ok_or("failed")? {
                     if row["sensitive"] != false || row["project"] != project {
@@ -185,17 +255,13 @@ impl Unlocked {
                     Source::Chatgpt => "ChatGPT (manual)",
                     Source::Other => "Manual",
                 };
-                let result = self
-                    .vault
-                    .execute_as(
-                        "browser",
-                        json!({
-                            "op":"import", "project":project, "title":title.trim(), "data":data,
-                            "format":"txt", "source":label, "sensitive":sensitive
-                        }),
-                    )
-                    .map_err(|_| "failed")?;
-                Ok(result)
+                self.action(
+                    project,
+                    json!({
+                        "op":"import", "project":project, "title":title.trim(), "data":data,
+                        "format":"txt", "source":label, "sensitive":sensitive
+                    }),
+                )
             }
             Request::Context {
                 budget,
@@ -225,10 +291,7 @@ impl Unlocked {
                     req["conversation"] = json!(id);
                 }
                 // Core checks current sensitivity even for a previously found conversation.
-                let context = self
-                    .vault
-                    .execute_as("browser", req)
-                    .map_err(|_| "failed")?;
+                let context = self.action(project, req)?;
                 Ok(json!({
                     "text":context["text"], "estimated_tokens":context["estimated_tokens"],
                     "sources":context["sources"]
@@ -248,6 +311,8 @@ mod tests {
         let mut session = Session::default();
         for request in [
             json!({"op":"hello","path":"secret"}),
+            json!({"op":"project_info","project":1,"client":"owner"}),
+            json!({"op":"recent_projects","limit":42}),
             json!({"op":"backup","path":"secret"}),
             json!({"op":"import_file","project":1,"path":"secret"}),
             json!({"op":"unlock","passphrase":"secret","mode":"local","path":"/tmp"}),
