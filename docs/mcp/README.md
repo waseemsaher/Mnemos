@@ -155,6 +155,8 @@ uv run --no-project --isolated --with mcp==2.4.1 python3 docs/mcp/sdk_smoke.py t
 
 The last command installs the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk) for a development-only Linux test. Use `--offline` with an already populated uv cache. The script creates disposable encrypted fixtures and never consults a keyring, a model or a client account. Python is unnecessary for running the server.
 
+A separate offline run at `edd34a6` used cached SDK 2.3.0 and Python 3.12.16 with the debug binaries. Both protocol revisions passed 100 timed calls per operation. Search and context took 4.760 ms and 4.581 ms at p95 for 2026-07-28 and 5.145 ms and 5.314 ms for 2025-11-25. Use `uv run --offline --python 3.12 --no-project --isolated --with mcp==2.3.0 python3 docs/mcp/sdk_smoke.py target/debug` to repeat that check with the same cache.
+
 One Linux development build used an AMD Ryzen 5 5625U, 15,324 MiB RAM, Omarchy Linux 7.3.6-17-omarchy on x86-64, Rust 1.101.0, SQLCipher 4.21.0, SQLite 3.54.1 and Python 3.14.10. The SDK 2.4.1 test issued 100 timed calls after one warmup per row against one synthetic bilingual conversation. Each timing includes the SDK, local pipe, vault query and response decoding. Startup and unlock are excluded.
 
 | MCP revision | Operation | p50 ms | p95 ms | p99 ms |

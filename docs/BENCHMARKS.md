@@ -1,5 +1,30 @@
 # Performance measurements
 
+## Schema 5 and broad terms
+
+Revision [7216411](benchmarks/linux-7216411.jsonl) ran the release benchmark on the same Ryzen 5 5625U Linux host under a 512 MiB address-space limit. The machine reported the powersave governor. Each cell for search and context is the 95th percentile of 100 warm operations in milliseconds. The JSONL link contains CPU times, sizes and all percentiles. The earlier [schema 5 baseline at c293b5e](benchmarks/linux-c293b5e.jsonl) used the same commands. Other activity including a renderer test overlapped portions of the small runs. No clock frequency was fixed or filesystem cache cleared.
+
+| Messages | Import s | Unlock ms | First search ms | Peak RSS MiB | DB MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.032 | 157.487 | 1.201 | 13.75 | 0.37 |
+| 10,000 | 0.283 | 158.938 | 1.193 | 17.24 | 2.17 |
+| 100,000 | 2.848 | 158.033 | 1.604 | 23.70 | 21.09 |
+| 1,000,000 | 31.896 | 158.479 | 4.677 | 23.76 | 210.93 |
+
+| Messages | Unique | 0.1% sector | Common | Client common | Recent context |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.469 | 0.413 | 2.183 | 3.456 | 0.868 |
+| 10,000 | 0.567 | 0.769 | 3.800 | 3.612 | 0.971 |
+| 100,000 | 0.756 | 2.050 | 7.181 | 4.689 | 1.481 |
+| 1,000,000 | 0.858 | 39.731 | 48.083 | 4.878 | 7.663 |
+| 1,000,000 before | 0.818 | 40.905 | 122.570 | 55.752 | 7.910 |
+
+For a single ASCII search term of at least three characters, Mnemos now checks for longer matching tokens in the applicable FTS5 dictionaries in the same read transaction. It can then avoid expanding a prefix that only matches the exact term. The common term `SQLite` occurs in all one million messages and has no longer matching tokens in this fixture. The owner and client candidate windows and scoring rules stayed the same. Peak RSS in the earlier million-message run was 35.48 MiB. The unique-term result was slightly slower in this run. A prefix such as `way` matching many different words still takes the full prefix path. These figures establish neither a worst-case bound nor a hardware requirement.
+
+To reproduce, use the build command and `ulimit` example below at each indicated revision. Keep the same power settings and report concurrent work.
+
+In a [separate run at edd34a6](benchmarks/linux-edd34a6.jsonl) the host reported a performance energy preference. The million-message fixture took 17.214 s to import and the process peaked at 23.77 MiB. The 95th percentile for the common term was 35.516 ms for the owner and 3.566 ms for the restricted client. The restricted client's 99th percentile rose to 15.192 ms. System activity and power settings varied between runs, so use the paired measurements above to evaluate the search change.
+
 ## 0.2 preview with restricted ranking
 
 Revision `8561aaa` ran on the Linux system described below with a **512 MiB address-space limit per process**. This is a resource limit on a development machine with 15,324 MiB of RAM. It does not simulate a full desktop running under physical memory pressure. The database uses schema 4. First search means the first query after a measured unlock. The kernel page cache was not cleared. [Full measurements including CPU times and import sizes](benchmarks/linux-8561aaa.jsonl).

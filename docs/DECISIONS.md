@@ -37,3 +37,19 @@ The Tauri host has a separate Cargo workspace so the core and CLI build without 
 ## 009 · No assumptions about provider memory
 
 A full local preview never records a transmission. Only an explicit owner confirmation of the exact preview records short-lived per-source metadata. Later requests must explicitly assert that the destination retains the earlier handoff. Expiry, source changes and fresh recovery make the excerpt eligible again. The feature cannot establish actual provider token usage or guarantee savings. See [manual continuation](CONTEXT.md).
+
+## 010 · Selected chat copies
+
+The [timestamped chat reader](importers/README.md#resume-from-a-timestamped-text-copy) has a distinct format selector. It uses a fixed offset in a user-selected text file and discards preamble metadata. Ordinary text imports keep their existing behavior. These transcripts start sensitive because previous discussions can include personal details that a pattern check would miss. The owner can find and review them without exposing them to integration clients.
+
+## 011 · Review the profile as well as the text
+
+A local model approval binds the privacy profile alongside the task, project, ordered sources and exact transfer. The provider client checks the live scope and profile before preflight, after preflight and after running the model. The desktop separately checks the session, mode and native confirmation. A change can invalidate a pending request even when the words are identical. No check can recall an already transmitted payload.
+
+## 012 · Avoid unnecessary prefix expansion
+
+A single ASCII term of at least three characters can use exact FTS5 matching once a range check shows there are no longer matching tokens. The connection uses temporary vocabulary views inside the same snapshot. A restricted client only checks the shareable index. The owner also checks private terms when requested. No vocabulary is copied into the main database. Unicode, short and multi-term inputs keep prefix matching. The regression test compares returned IDs and order to the original query through changes of sensitivity.
+
+## 013 · Linux archives and recovery
+
+The archive builder reads a committed Git revision, pins both Rust and npm dependency graphs, and packages the default desktop separately from the optional local AI client. Offline guides and notices travel with the archive. Verification compares the full inventory, resolves shared libraries and exercises the compiled tools in a disposable home. Installation and real desktop interaction have separate checks to keep their requirements explicit.

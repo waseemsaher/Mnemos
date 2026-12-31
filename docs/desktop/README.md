@@ -15,7 +15,7 @@ From the repository root, run these commands in a terminal.
 ```sh
 cd apps/desktop
 npm ci --ignore-scripts
-npm run tauri build -- --no-bundle
+npm run tauri build -- --no-bundle -- --locked
 ./src-tauri/target/release/mnemos-desktop
 ```
 
@@ -27,10 +27,14 @@ The Linux build command produces a local executable. To install it under your ow
 
 1. Choose **Create vault** with a unique passphrase of at least 12 UTF-8 bytes. Store the passphrase separately. Losing it can make the entire vault and its encrypted backups inaccessible. The default vault is [shared with the CLI](../INSTALL.md). Use **New vault** with a different location and passphrase for a separate account.
 2. Press **Ctrl+N** and name a project `Trail Atlas`. Optionally add aliases such as `أطلس` and `Offline maps`.
-3. Press **Ctrl+I**. Choose the project, enter a title and paste some fictional text, such as “We chose SQLite for offline route storage.” Import it. For a file, choose the appropriate format in the import dialog. Plain text, Markdown, JSON, JSONL, supported ChatGPT and Claude export shapes and migration ZIPs use the [core importers](../../crates/importers). Only select data you intend to import.
+3. Press **Ctrl+I**. Choose the project, enter a title and paste some fictional text, such as “We chose SQLite for offline route storage.” Import it. For a file, choose the appropriate format in the import dialog. Plain text, timestamped chats, Markdown, JSON, JSONL, supported ChatGPT and Claude export shapes and migration ZIPs use the [core importers](../importers/README.md). Only select data you intend to import.
 4. Press **/**, type `SQLite` and open the matching message. Refine results by project, source or update date. Open **Projects** to change aliases. Open **Files** to add a managed copy, check its version, storage date, SHA-256 and indexing status, inspect indexed text, mark it sensitive, save a copy outside the vault or forget the file. Protected files always stay sensitive. Treat every external copy as sensitive.
 5. Open the conversation and choose **Save memory** to record a decision or question. Open **Memories** to inspect its source, set tags, pin it, adjust confidence, set an expiry date or review previous versions. Linked notes default to a suggestion and require an explicit status change to become a decision. New notes default to sensitive. A stale revision must be reviewed against the current version.
 6. Use **Backups → Save backup** and choose a new filename. Lock the vault, choose **Restore**, select the snapshot and a new destination, then enter the original passphrase. Open **Backups → Verify** and search for `SQLite` again to test the restored copy. Verify checks the currently open vault.
+
+### Bring in a saved chat
+
+Press **Ctrl+I** and choose **Import file → Timestamped chat** for a [formatted text copy](../importers/README.md#resume-from-a-timestamped-text-copy). Choose the project and select the file. Check the timestamps and original messages. These imports start sensitive, so you can search them locally before deciding what belongs in a separate handoff summary. Try [field-notes.txt](../../examples/field-notes.txt) for a bilingual example.
 
 ### Prepare a continuation
 
@@ -125,7 +129,7 @@ A local process may log or forward information independently. Only proceed if yo
 
 ## Validation and limits
 
-The Linux preview ran on an Arch-based x86-64 host with WebKitGTK 2.54.3, isolated software-rendered Sway/Wayland, Rust 1.101.0, Node 26.15.0 and Chromium 159. Screenshots show the running Tauri application with fictional projects.
+The Linux preview ran on an Arch-based x86-64 host with WebKitGTK 2.54.3, isolated software-rendered Sway/Wayland, Rust 1.101.0, Node 26.15.0 and Chromium 159. Screenshots use fictional projects. The overview shows the native Tauri application. Handoff and local AI examples use the compiled renderer with a test host.
 
 Run these checks from `apps/desktop` after installing dependencies. Playwright uses `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, system Chromium at `/usr/bin/chromium` or a Playwright-installed Chromium. If needed, install its test browser explicitly with `npx playwright install chromium`. To use Playwright's Firefox instead, set `PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH` to its matching executable. The test fixture serves the compiled renderer directly from the build directory, without opening a port. It rejects requests outside the bundled application.
 
@@ -142,9 +146,9 @@ npm test
 npm audit
 ```
 
-- The default host passed ten Rust tests. The host with `local-ai` passed fourteen, including confirmation, revocation and lock races with a test provider. They cover operation and path restrictions, cancellation, preferences, stale sessions, expiry during active work, incognito limits, permission commands and wrong passphrases. An additional ignored Rust entry point runs only through Playwright.
-- Sixteen Playwright workflows passed using the compiled React renderer and real Rust core over a test-only stdio bridge. The bridge substitutes isolated paths for file pickers. Twelve workflows use the default host. Four exercise optional local AI with synthetic hardware, native confirmation decisions and in-process provider responses. No live model is involved. Coverage includes recovery, English and Arabic search, account boundaries, memory revisions, files, incognito, portable packages, reconstruction, grants, exclusions, stale clipboard reviews, keyboard navigation, RTL layout and automated axe checks. The clipboard tests capture the explicit write inside the test page without touching the system clipboard. This is partial accessibility coverage.
-- The separate native Tauri check below created a vault, project and searchable conversation with virtual keyboard input, then independently verified the result with the CLI. An additional isolated native run exercised GTK backup and restore dialogs and verified the restored database with the CLI. A synthetic clipboard transfer succeeded on the private Wayland display. A separate trace of a native feature build from launch through a synthetic request preview recorded zero IPv4 or IPv6 connect attempts. This observation covers only that interaction. A one-minute idle setting returned the release build to its lock screen during a separate native test. Real model execution, provider-side retention, GPU detection, native package picker combinations, assistive technologies, Hyprland, Windows, macOS, signed installers and startup performance remain unverified. System tray support and automatic capture are outside this preview.
+- The default host passed 11 Rust tests. The host with `local-ai` passed 15, including confirmation, revocation and lock races with a test provider. They cover operation and path restrictions, cancellation, preferences, stale sessions, expiry during active work, incognito limits, permission commands and wrong passphrases. An additional ignored Rust entry point runs only through Playwright.
+- Twenty Playwright workflows passed on Linux with Firefox 159 using the compiled React renderer and real Rust core over a test-only stdio bridge. The bridge substitutes isolated paths for file pickers. Sixteen workflows use the default host. Four exercise optional local AI with synthetic hardware, native confirmation decisions and in-process provider responses. No live model is involved. Coverage includes recovery, English and Arabic search, account boundaries, memory revisions, files, incognito, portable packages, reconstruction, grants, exclusions, timestamped chat import, per-chat confirmation, private draft edits, stale clipboard reviews, keyboard navigation, RTL layout and automated axe checks. The clipboard tests capture the explicit write inside the test page without touching the system clipboard. This is partial accessibility coverage.
+- An earlier run of the separate native Tauri check below created a vault, project and searchable conversation with virtual keyboard input, then independently verified the result with the CLI. An additional isolated native run exercised GTK backup and restore dialogs and verified the restored database with the CLI. A synthetic clipboard transfer succeeded on the private Wayland display. A separate trace of a native feature build from launch through a synthetic request preview recorded zero IPv4 or IPv6 connect attempts. This observation covers only that interaction. A one-minute idle setting returned the release build to its lock screen during a separate native test. Real model execution, provider-side retention, GPU detection, native package picker combinations, assistive technologies, Hyprland, Windows, macOS, signed installers and cold startup on reference hardware remain unverified. See [warm startup measurements](../benchmarks/desktop.md). System tray support and automatic capture are outside this preview.
 
 To run the native check on Linux, build the release executable above and install Sway, D-Bus and wtype in the test environment. The script runs in a fresh temporary home with a dedicated headless compositor. It uses timed keystrokes and may require longer waits on slow machines.
 

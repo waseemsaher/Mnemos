@@ -1,5 +1,13 @@
 # Continuation checklist
 
+## Before publishing the Linux preview
+
+Check out the intended source revision, inspect [the verification record](PROJECT_STATE.md) and keep release data synthetic. Run the entire locked Rust suite with loopback available, rerun both npm audits and the native browser tests, and repeat the offline trace with tracing permitted. Confirm that the full Chromium and Firefox workflows pass with the matching popup and host.
+
+Run the [archive verifier with installation](installation/linux.md#build-and-check-a-local-package) in an isolated regular account. Exercise the exact unpacked and installed builds on WebKitGTK, including clipboard revocation, Arabic input, the backup picker and a fresh restore. Run the [MCP SDK check](mcp/README.md#verification) and portable round trip on the packaged binaries. Keep unverified platforms out of the published artifacts.
+
+## Ongoing validation
+
 1. Check the current [state](PROJECT_STATE.md), [issues](https://github.com/waseemsaher/Mnemos/issues) and [CI](https://github.com/waseemsaher/Mnemos/actions). Reproduce any failures on synthetic fixtures. Keep root Rust, Tauri, both browser targets and audits in the release gate.
 2. Test exact handoff contents with multilingual terms, alternate project names, code identifiers, quoted instructions and changed permissions. Treat provider retention as unknown. Require an explicit assertion before suppressing previous excerpts.
 3. Exercise both desktop configurations, real WebKitGTK under isolated Wayland and a clean Linux package installation. Verify checksum failures, removal, preserved user files and a fresh independent restore. Publish only tested build targets.

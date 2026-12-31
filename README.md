@@ -22,24 +22,24 @@ Keep a searchable, encrypted copy of your AI conversations and project files on 
 
 | Workflow | Local behavior | What goes to an AI service |
 | --- | --- | --- |
-| Import | Read selected text, JSON, Markdown or supported ZIP exports in one transaction | Nothing |
+| Import | Read selected text, timestamped chats, JSON, Markdown or supported ZIP exports in one transaction | Nothing |
 | Organize | Group conversations by project, add aliases and store original files by SHA-256 | Nothing |
 | Search | Find English and Arabic excerpts with source, role and timestamp when available | Nothing |
 | Remember | Record a decision, link its source, pin a note or correct a previous version | Nothing |
-| Continue | Preview quoted, deduplicated excerpts within an estimated token budget | Only what you decide to paste yourself |
+| Continue | Preview attributed excerpts within a budget. Optionally skip confirmed excerpts for one chat | Only what you decide to paste yourself |
 | Recover | Verify an encrypted snapshot, restore to a new file or export readable JSON | Nothing |
 
 **Lightweight mode** uses Rust, SQLCipher, SQLite FTS5 and BM25. No GPU, model, API key, subscription, background server, browser login or internet connection is required after installation. The CLI exits when each command finishes. Mnemos adds no tokens to normal conversations. If you paste prepared text, the destination may count it as input and apply its own retention policy.
 
 ## Start with the desktop app
 
-On Linux, install the [build prerequisites](docs/desktop/README.md#build-and-run) and open a trusted checkout. Build once, then launch the executable as your regular user.
+If you have a trusted [Linux package](docs/installation/linux.md), start with the included `START-HERE.md`. You can run `./bin/mnemos-desktop` from the extracted folder. To build from source on Linux, install the [build prerequisites](docs/desktop/README.md#build-and-run) and open a trusted checkout. Build once, then launch the executable as your regular user.
 
 ```sh
 git clone https://github.com/waseemsaher/Mnemos.git
 cd Mnemos/apps/desktop
 npm ci --ignore-scripts
-npm run tauri build -- --no-bundle
+npm run tauri build -- --no-bundle -- --locked
 ./src-tauri/target/release/mnemos-desktop
 ```
 
@@ -49,6 +49,12 @@ npm run tauri build -- --no-bundle
 4. In a persistent vault, save an encrypted backup and restore it to a new location. Verify the copy before relying on it.
 
 The desktop uses Tauri and the system webview. The [desktop guide](docs/desktop/README.md) covers shortcuts, local file management, RTL layout, permissions, backup and recovery.
+
+## Pick up a conversation on another account
+
+1. Save a text copy you are entitled to keep. For a copy with timestamps and speaker separators, choose **Import file → Timestamped chat** and check the [format example](docs/importers/README.md#resume-from-a-timestamped-text-copy). A plain text file without those separators can still be imported as one message.
+2. Search your vault for a distinctive phrase. Review the original turns. Timestamped chats start sensitive. Create a separate summary with only the material you want to share.
+3. Prepare a draft in **Context builder**. Check the sources, destination and account before copying. A new chat should get a full preview. For a continuing chat, [confirm an unchanged handoff](docs/CONTEXT.md#on-the-desktop) to avoid repeating material it still has.
 
 ## Browser handoff
 
@@ -145,7 +151,7 @@ target/release/mnemos-local hardware
 | Component | Status | Scope of verification |
 | --- | --- | --- |
 | Rust CLI and vault | Developer alpha | [Linux, macOS and Windows CI for v0.1](https://github.com/waseemsaher/Mnemos/actions/runs/52828749283). See [current checks](https://github.com/waseemsaher/Mnemos/actions) for newer revisions |
-| JSON, JSONL, Markdown, TXT | Implemented | Synthetic imports and JSON round trips |
+| JSON, JSONL, Markdown, TXT, timestamped chat | Implemented | Synthetic imports, speaker and time preservation, JSON round trips |
 | ChatGPT and Claude export readers | Experimental | Synthetic export layouts only. No automatic account access |
 | Legacy migration ZIP | Experimental | Synthetic BOM inventory, protected files and independent restore |
 | Browser popup | Experimental | [Manual transfer](docs/extension/README.md) on Linux Chromium, Chrome for Testing and Firefox |
@@ -181,7 +187,7 @@ flowchart LR
 
 ## Performance
 
-On one Linux test system with one million fictional messages, the 0.2 preview measured p95 of 0.36 ms for a unique term, 20.35 ms for a term matching 0.1% of messages and 66.42 ms for a term matching all messages. Peak benchmark process RSS was 35.36 MiB. These were warm queries in an unlocked vault. [See the exact revision, workload, percentiles and memory measurements](docs/BENCHMARKS.md). Device performance and data distribution vary.
+On one Linux test system with one million fictional messages, warm queries in the unlocked vault took 0.86 ms for a unique term, 39.73 ms for a term matching 0.1% of messages and 48.08 ms for a single term matching every message at the 95th percentile. The benchmark process peaked at 23.76 MiB RSS. [See the exact revision, workload, percentiles and memory measurements](docs/BENCHMARKS.md). The [desktop startup measurement](docs/benchmarks/desktop.md) includes the separate webview processes. Device performance and data distribution vary.
 
 ## Development
 

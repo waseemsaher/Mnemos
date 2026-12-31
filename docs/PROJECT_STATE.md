@@ -15,8 +15,21 @@
 | 500d9f1, b087c2b, b91276b | Protected paths, provider branches, file versions, incognito limits and restricted ranking |
 | f75e040 | Native Privacy screen, revalidation before copy and timer independent of the worker. 10 Rust host tests and 12 Playwright tests on Linux |
 | 8561aaa | [Measurements](BENCHMARKS.md) through one million synthetic messages with a 512 MiB address-space limit |
+| 364612e, 140db1e, 5a3dd74 | [Linux installation](installation/linux.md), package builder, offline guides, executable and recovery tests |
+| 7ec0f11, 9301030 | [Confirmed handoffs](CONTEXT.md) and bilingual retrieval with project aliases, exclusions and a per-chat retention choice |
+| 16f8c6b, bbb64af | Bilingual [browser popup](extension/README.md), on-demand recent projects and a renderer check with the real native host |
+| 9addafe, 65ecb20 | [Linux startup measurements](benchmarks/desktop.md) and the opt-in desktop local AI build |
+| 6d06c03 | [Timestamped text copies](importers/README.md#resume-from-a-timestamped-text-copy) with speaker, time and default sensitivity |
+| 702cfdd, c293b5e, edd34a6 | Profile-bound local approvals, edited draft checks and rejection of contradictory provider status replies |
+| 7216411 | [Schema 5 benchmarks](BENCHMARKS.md) and equivalent search results with a dictionary check for longer terms |
 
-The Linux development run through the file and ranking changes passed 90 root Rust tests, strict Clippy and the CLI network trace. Later work should rerun the locked test matrix. The [native demo](desktop/demo.gif) uses fictional data in an isolated session.
+## Local verification
+
+The Linux development run through `edd34a6` passed formatting, strict Clippy and 106 root Rust tests. Seven additional tests stopped when the restricted environment denied their loopback listeners. The offline subset passed separately, including the new provider policy and consent tests. Both desktop configurations passed strict Clippy and their native tests, 11 by default and 15 with `local-ai`. One test entry point per configuration is reserved for the renderer harness.
+
+All 20 desktop workflows passed with Firefox 159 on the compiled renderer and the Rust test bridge. Five extension tests passed. Both popup artifacts at `bbb64af` passed the separate Firefox renderer check with a simulated browser adapter and real native host. These local runs used an available Playwright core 1.65.2 and its matching browser. CI retains the locked frontend versions. Both Rust dependency checks used cached advisory data. The [MCP interoperability test](mcp/README.md#verification) passed with cached Python SDK 2.3.0 in both protocol modes.
+
+The latest installed-browser checks, native Wayland session, installer, CLI system call trace and online npm advisory checks need a normal test environment. The sandbox restricted sockets, tracing, directory ownership and registry resolution. The [native demo](desktop/demo.gif) and earlier native results are historical evidence. See [remaining checks](NEXT_STEPS.md) before publishing an archive.
 
 ## Reproduce and continue
 

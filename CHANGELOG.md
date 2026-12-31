@@ -4,6 +4,12 @@ Versions follow SemVer. Pre-release builds are for evaluation. Keep original dat
 
 ## 0.2.0-alpha.1 · In development
 
+- Added [per-chat handoffs](docs/CONTEXT.md) on the desktop and CLI. A fresh preview includes earlier excerpts unless the owner confirms both an unchanged paste and continued retention in that chat.
+- Added [timestamped text import](docs/importers/README.md#resume-from-a-timestamped-text-copy). Speaker changes and times survive import. These chats start sensitive and owner-searchable.
+- Added Arabic popup navigation and on-demand recent projects. The popup and desktop check edited drafts for invisible direction controls and common private text patterns.
+- Added an optional local AI desktop build with session modes and a native confirmation dialog. CLI and desktop approvals now include the privacy profile and recheck it after runtime preflight.
+- Added user-level Linux installation and removal, a source-based packaging command, offline guides and recovery checks with compiled programs.
+- Reduced broad keyword search work when the current index has no longer matching tokens. Recorded before and after [measurements](docs/BENCHMARKS.md) with schema 5.
 - Added a Tauri desktop library with English and Arabic layouts, keyboard navigation, memory corrections, managed files, project search, explicit copy review and native backup dialogs.
 - Added client permissions, expiring MCP grants, source and category exclusions, file revisions and restricted ranking. Install matching protocol 2 browser and native components together.
 - Added plaintext portable full, lightweight, context-only, incremental and split packages. Imports stay private pending review. Protected originals require encrypted recovery.
