@@ -131,6 +131,12 @@ fn migrate(db: &mut Connection, new: bool) -> Result<()> {
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;
     }
+    // Connection-local cursors over existing FTS5 lexicons. They neither copy
+    // vocabulary into the vault nor change the on-disk schema.
+    db.execute_batch(
+        "CREATE VIRTUAL TABLE temp.shared_terms USING fts5vocab(main,share_idx,'instance');
+         CREATE VIRTUAL TABLE temp.private_terms USING fts5vocab(main,local_idx,'instance');",
+    )?;
     Ok(())
 }
 

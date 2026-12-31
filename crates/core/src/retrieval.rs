@@ -146,6 +146,38 @@ pub(crate) struct Selection<'a> {
 // of the requested page size and the number of other, unauthorized records.
 const RANK_WINDOW: u32 = 2048;
 
+// An FTS prefix query can materialize every posting before applying a limit,
+// even if only the exact word exists. Use a range seek in this same snapshot.
+// The instance view stops at its first matching occurrence without computing
+// term frequencies. For Unicode input keep the original tokenizer semantics.
+fn search_expression(db: &Connection, s: &Selection<'_>, words: &[String]) -> Result<String> {
+    if let [word] = words
+        && word.len() >= 3
+        && word.bytes().all(|b| b.is_ascii_alphanumeric())
+    {
+        // A token cannot contain NUL. The range starts strictly after the
+        // exact word and ends at its ASCII prefix successor, both BINARY.
+        let lower = format!("{word}\u{1}");
+        let last = word.len() - 1;
+        let upper = format!("{}{}", &word[..last], char::from(word.as_bytes()[last] + 1));
+        let longer = |sql: &str| -> Result<bool> {
+            Ok(db.prepare_cached(sql)?.exists(params![lower, upper])?)
+        };
+        if !longer("SELECT 1 FROM temp.shared_terms WHERE term>=?1 AND term<?2 LIMIT 1")?
+            && (s.shareable_only
+                || s.client.is_some()
+                || !longer("SELECT 1 FROM temp.private_terms WHERE term>=?1 AND term<?2 LIMIT 1")?)
+        {
+            return Ok(format!("\"{word}\""));
+        }
+    }
+    Ok(words
+        .iter()
+        .map(|w| format!("\"{w}\"*"))
+        .collect::<Vec<_>>()
+        .join(" OR "))
+}
+
 // Both keyword and recent retrieval must apply the same restrictions to the
 // source and any claims derived from it, before choosing a page. The only
 // substitutions here are internal SQL parameter numbers.
@@ -382,11 +414,7 @@ impl Vault {
         let ids = if words.is_empty() {
             recent(&self.db, &s)?
         } else {
-            let expression = words
-                .iter()
-                .map(|w| format!("\"{w}\"*"))
-                .collect::<Vec<_>>()
-                .join(" OR ");
+            let expression = search_expression(&self.db, &s, &words)?;
             ranked(&self.db, &s, &expression)?
         };
         let mut details = self.db.prepare_cached(
@@ -529,5 +557,66 @@ impl Vault {
             sources.push(json!({"conversation":hit["conversation"],"message":hit["id"],"title":hit["title"],"source":hit["source"]}));
         }
         Ok(json!({"estimated_tokens":text.len().div_ceil(3),"text":text,"sources":sources}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lexicon_seek_keeps_prefix_matches_and_ranking_across_privacy_changes() -> Result<()> {
+        let mut vault = Vault::incognito()?;
+        vault.execute(json!({"op":"project","name":"Atlas"}))?;
+        for (name, body, private) in [
+            ("Map", "SQLite SQLite café 129 xyz", false),
+            ("Trail", "sqlite3 stone caféine 1290 xyzع", true),
+            ("Archive", "SQLite zip مدار", false),
+            ("Maps", "SQLite SQLite SQLite café", false),
+        ] {
+            vault.execute(
+                json!({"op":"import","project":1,"title":name,"data":body,"sensitive":private}),
+            )?;
+        }
+        for restricted in [true, false, true] {
+            vault.execute(json!({"op":"sensitivity","conversation":2,"sensitive":restricted}))?;
+            for client in [None, Some("browser")] {
+                for q in [
+                    "sqlite", "stone", "cafe", "129", "xyz", "map", "مدار", "str", "sq", "nohits",
+                ] {
+                    let selection = Selection {
+                        project: Some(1),
+                        query: Some(q),
+                        client,
+                        shareable_only: client.is_some(),
+                        limit: 10,
+                        ..Default::default()
+                    };
+                    let expression = search_expression(&vault.db, &selection, &terms(q))?;
+                    let prefix = format!("\"{q}\"*");
+                    assert_eq!(
+                        ranked(&vault.db, &selection, &expression)?,
+                        ranked(&vault.db, &selection, &prefix)?,
+                        "{q} {client:?} {restricted}"
+                    );
+                    if q == "sqlite" {
+                        assert_eq!(expression.ends_with('*'), !restricted || client.is_none());
+                    }
+                    if matches!(q, "map" | "مدار" | "sq") {
+                        assert_eq!(expression, prefix);
+                    }
+                }
+            }
+        }
+        vault.execute(json!({"op":"forget","conversation":2}))?;
+        assert_eq!(
+            search_expression(&vault.db, &Selection::default(), &terms("SQLite"))?,
+            "\"sqlite\""
+        );
+        assert_eq!(
+            search_expression(&vault.db, &Selection::default(), &terms("SQLite map"))?,
+            "\"sqlite\"* OR \"map\"*"
+        );
+        Ok(())
     }
 }
