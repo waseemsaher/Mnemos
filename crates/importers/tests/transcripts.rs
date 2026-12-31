@@ -25,11 +25,18 @@ fn timestamped_chats_keep_visible_turns_and_drop_header_metadata() {
         chat.messages[1].content,
         "The contour map works offline.\nKeep the coordinates on this device."
     );
-    let windows = format!("\u{feff}{}", NOTES.replace('\n', "\r\n"));
-    assert_eq!(
-        parse("transcript", "Field notes", windows.as_bytes()).unwrap(),
-        expected
-    );
+    // Git can check this fixture out with either LF or CRLF. Generate each
+    // byte sequence once, independent of the checkout's line endings.
+    let lf = NOTES.replace("\r\n", "\n");
+    for input in [&lf, &lf.replace('\n', "\r\n")] {
+        for bom in ["", "\u{feff}"] {
+            let bytes = format!("{bom}{input}");
+            assert_eq!(
+                parse("transcript", "Field notes", bytes.as_bytes()).unwrap(),
+                expected
+            );
+        }
+    }
     let west = NOTES
         .replace("+02:00", "-03:30")
         .replace("Assistant", "Codex progress")
