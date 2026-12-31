@@ -55,6 +55,8 @@ export function sourceName(source: string, t: Translate) {
       return "Claude"
     case "manual":
       return t("Manual", "يدوي")
+    case "transcript":
+      return t("Timestamped chat", "محادثة مؤرّخة")
     case "file":
       return t("File", "ملف")
     case "text":

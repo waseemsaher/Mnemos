@@ -48,6 +48,7 @@ mod json;
 mod markdown;
 mod paths;
 mod providers;
+mod transcript;
 
 pub use archive::{CheckedZip, import_legacy};
 pub use paths::{is_protected, open_file, protected_path};
@@ -60,6 +61,7 @@ use std::path::Path;
 enum Format {
     Text,
     Markdown,
+    Transcript,
     Json,
     JsonLines,
     ChatGpt,
@@ -71,6 +73,7 @@ impl Format {
         match name {
             "txt" => Ok(Self::Text),
             "md" => Ok(Self::Markdown),
+            "transcript" => Ok(Self::Transcript),
             "json" => Ok(Self::Json),
             "jsonl" => Ok(Self::JsonLines),
             "chatgpt" => Ok(Self::ChatGpt),
@@ -186,7 +189,7 @@ fn parse_reader(
         input.consume(3);
     }
     match format {
-        Format::Text | Format::Markdown => {
+        Format::Text | Format::Markdown | Format::Transcript => {
             let mut text = String::new();
             let max = if format == Format::Text {
                 MAX_MESSAGE_BYTES
@@ -197,6 +200,8 @@ fn parse_reader(
             ensure!(text.len() <= max, "Text input exceeds size limit");
             let messages = if format == Format::Markdown {
                 markdown::parse(&text)?
+            } else if format == Format::Transcript {
+                transcript::parse(&text)?
             } else {
                 vec![Message {
                     role: "unknown".into(),
@@ -207,8 +212,12 @@ fn parse_reader(
             emit(
                 Conversation {
                     title: title.into(),
-                    source: manual(),
-                    sensitive: false,
+                    source: if format == Format::Transcript {
+                        "transcript".into()
+                    } else {
+                        manual()
+                    },
+                    sensitive: format == Format::Transcript,
                     messages,
                 }
                 .checked()?,

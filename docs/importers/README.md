@@ -31,6 +31,7 @@ File names cannot identify every secret. Do not select credentials or paste them
 | Format | Selection | Behavior |
 | --- | --- | --- |
 | `txt` | UTF-8 text or a user-provided summary | One message with role `unknown`. |
+| `transcript` | Timestamped chat in a text file | Keeps visible turns with their speakers and times. Marked sensitive on every import. |
 | `md` | UTF-8 Markdown | `## User`, `## Assistant`, `## System`, `## Tool` or `## Unknown` on their own lines begin messages. The reader ignores heading markers inside fenced code and assigns preamble text the role `unknown`. |
 | `json` | A conversation, an array of conversations or an array of messages | Keeps text, source, message roles, sensitivity and optional integer Unix timestamps. |
 | `jsonl` | One conversation per line or one message per line | Bare messages form one transcript. Blank lines are ignored. |
@@ -40,6 +41,21 @@ File names cannot identify every secret. Do not select credentials or paste them
 | `file` | One original file | Uses the core attachment store directly. Select this when you need an exact copy of Markdown or another original document. |
 
 All content is untrusted. An imported role or source is a label supplied by the file. It confers no authority. Mnemos does not run code, render documents as active HTML, or promote an answer to a confirmed preference.
+
+### Resume from a timestamped text copy
+
+Open **Import → Import file → Timestamped chat** and choose a text copy you have reviewed. You can also use **Paste text** with the same format. The CLI requires an explicit choice for a `.txt` file.
+
+```sh
+mnemos --vault demo.vault import examples/field-notes.txt --project 1 --format transcript
+mnemos --vault demo.vault search contour --project 1
+```
+
+Use the [fictional bilingual example](../../examples/field-notes.txt) as a template. The header must include one fixed UTC offset such as `(UTC+02:00)`. Each speaker line starts with four box-drawing dashes, a space, a local date and time, a middle dot with spaces on both sides, the speaker and a closing rule. Text continues until the next speaker line. The reader accepts `You` or `User`, `Assistant`, `Codex` and `Codex progress`. A `Session status` entry is an unattributed note. These labels describe this copy format. No account connection or access to raw application logs is involved.
+
+The reader discards the header, converts times to Unix seconds, normalizes CRLF and removes blank lines at the boundaries of each turn. The default title for a file is its filename without the last extension. Header notes and identifiers are omitted. The filename and message bodies can still contain personal information. An invalid speaker line or timestamp, an empty turn or a missing offset stops the import. Lines beginning with `──── ` are reserved, including inside code blocks. For sessions spanning a clock change or quoting another transcript, use JSON with explicit timestamps instead.
+
+Only the unlocked owner can search this sensitive import. Review the messages locally. For a handoff, create a separate, redacted summary and [review a draft](../CONTEXT.md) before copying. Reimporting a matching copy also marks an existing duplicate sensitive. Use **Store file** separately if you need the exact original bytes.
 
 ### Generic JSON and JSONL
 

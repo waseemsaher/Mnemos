@@ -3,8 +3,72 @@ use std::io::Write;
 
 const CHAT: &[u8] = include_bytes!("fixtures/chatgpt.json");
 const CLAUDE: &[u8] = include_bytes!("fixtures/claude.json");
+const NOTES: &str = include_str!("../../../examples/field-notes.txt");
 const USER: &str = r#"{"role":"user","content":"Hello","timestamp":123}"#;
 const ASSISTANT: &str = r#"{"role":"assistant","content":"Hi"}"#;
+
+#[test]
+fn timestamped_chats_keep_visible_turns_and_drop_header_metadata() {
+    let expected = parse("transcript", "Field notes", NOTES.as_bytes()).unwrap();
+    assert_eq!(expected.len(), 1);
+    let chat = &expected[0];
+    assert!(chat.sensitive);
+    assert_eq!(chat.title, "Field notes");
+    assert_eq!(chat.source, "transcript");
+    assert_eq!(chat.messages.len(), 2);
+    assert_eq!(chat.messages[0].role, "user");
+    assert_eq!(chat.messages[0].timestamp, Some(1704067200));
+    assert_eq!(chat.messages[0].content, "هل نحتاج إلى اتصال بالإنترنت؟");
+    assert_eq!(chat.messages[1].role, "assistant");
+    assert_eq!(chat.messages[1].timestamp, Some(1704067212));
+    assert_eq!(
+        chat.messages[1].content,
+        "The contour map works offline.\nKeep the coordinates on this device."
+    );
+    let windows = format!("\u{feff}{}", NOTES.replace('\n', "\r\n"));
+    assert_eq!(
+        parse("transcript", "Field notes", windows.as_bytes()).unwrap(),
+        expected
+    );
+    let west = NOTES
+        .replace("+02:00", "-03:30")
+        .replace("Assistant", "Codex progress")
+        + "\n──── 2024-01-01 02:01:00  ·  Session status ────\n\nPaused."
+        + "\n──── 2024-01-01 02:01:01  ·  Codex ────\n\nReady.";
+    let west = &parse("transcript", "Other", west.as_bytes()).unwrap()[0];
+    assert_eq!(west.messages[0].timestamp, Some(1704087000));
+    assert_eq!(west.messages[1].role, "assistant");
+    assert_eq!(west.messages[2].role, "unknown");
+    assert_eq!(west.messages[3].role, "assistant");
+    // No implicit detection or reclassification of ordinary text.
+    let plain = &parse("txt", "Example", NOTES.as_bytes()).unwrap()[0];
+    assert_eq!(plain.messages[0].content, NOTES);
+    assert!(!plain.sensitive);
+}
+
+#[test]
+fn malformed_transcript_fails_before_emitting_any_content() {
+    for invalid in [
+        NOTES.replace("(UTC+02:00)", ""),
+        NOTES.replace("(UTC+02:00)", "(UTC+00:00) (UTC+01:00)"),
+        NOTES.replace("+02:00", "+14:01"),
+        NOTES.replace("+02:00", "-00:00"),
+        NOTES.replace("+02:00", "+01:60"),
+        NOTES.replace("02:00:12", "26:00:12"),
+        NOTES.replace("01-01", "02-30"),
+        NOTES.replace("Assistant", "Developer"),
+        NOTES.replace("هل نحتاج إلى اتصال بالإنترنت؟", " "),
+        format!("{NOTES}\n──── malformed"),
+        format!("{NOTES}\n──── 2024-01-01 02:01:00  ·  You ────\n"),
+        format!("{}{NOTES}", "x".repeat(16 * 1024)),
+    ] {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(invalid.as_bytes()).unwrap();
+        let failure =
+            import_export(file.path(), "transcript", |_| panic!("partial import")).unwrap_err();
+        assert!(!format!("{failure:#}").contains("contour map"));
+    }
+}
 
 #[test]
 fn provider_visible_text_and_source_attribution() {

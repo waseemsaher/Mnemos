@@ -135,7 +135,7 @@ enum Command {
         path: PathBuf,
         #[arg(long)]
         project: i64,
-        #[arg(long,value_parser=["txt","md","json","jsonl","chatgpt","claude","legacy","file"])]
+        #[arg(long,value_parser=["txt","md","transcript","json","jsonl","chatgpt","claude","legacy","file"])]
         format: Option<String>,
         /// Exclude all imported content from context
         #[arg(long)]

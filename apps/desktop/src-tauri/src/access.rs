@@ -10,6 +10,7 @@ use std::path::PathBuf;
 pub enum Format {
     Txt,
     Md,
+    Transcript,
     Json,
     Jsonl,
     Chatgpt,
@@ -333,6 +334,7 @@ impl Transfer {
                 Self::ImportFile {
                     format: Format::Txt
                         | Format::Md
+                        | Format::Transcript
                         | Format::Json
                         | Format::Jsonl
                         | Format::Chatgpt

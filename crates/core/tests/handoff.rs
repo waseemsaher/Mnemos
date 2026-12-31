@@ -30,6 +30,26 @@ fn confirm(v: &mut Vault, mut req: Value) -> Result<Value> {
 }
 
 #[test]
+fn timestamped_import_is_searchable_only_by_the_owner_until_reviewed() -> Result<()> {
+    let d = tempfile::tempdir()?;
+    let mut vault = setup(d.path())?;
+    let text = include_str!("../../../examples/field-notes.txt");
+    let import = json!({"op":"import", "project":1, "title":"Trail", "format":"transcript",
+        "data":text, "sensitive":false});
+    assert_eq!(vault.execute(import.clone())?["imported"], 1);
+    let lookup = json!({"op":"search","project":1,"query":"contour"});
+    assert_eq!(vault.execute(lookup.clone())?[0]["title"], "Trail");
+    for client in ["local-ai", "browser"] {
+        assert_eq!(vault.execute_as(client, lookup.clone())?, json!([]));
+    }
+    assert!(!vault.execute(draft())?.to_string().contains("contour"));
+    assert_eq!(vault.execute(import)?["duplicates"], 1);
+    let metadata = vault.execute(json!({"op":"search","project":1,"query":"omitted"}))?;
+    assert_eq!(metadata, json!([]));
+    Ok(())
+}
+
+#[test]
 fn suppression_requires_owner_confirmation_and_current_retention() -> Result<()> {
     let d = tempfile::tempdir()?;
     let mut v = setup(d.path())?;

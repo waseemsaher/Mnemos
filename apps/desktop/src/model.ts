@@ -151,7 +151,8 @@ export type VaultFile = {
   conversation: number | null
   indexed: boolean
 }
-export type Format = "txt" | "md" | "json" | "jsonl" | "chatgpt" | "claude" | "legacy" | "file"
+export type Format =
+  "txt" | "md" | "transcript" | "json" | "jsonl" | "chatgpt" | "claude" | "legacy" | "file"
 export type Imported = { imported: number; duplicates: number; files: number }
 type PageRequest = { limit: number; offset: number }
 type Scope = { project?: number }

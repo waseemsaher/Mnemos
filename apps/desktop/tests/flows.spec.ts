@@ -1,5 +1,37 @@
 import { test, expect, createVault, createProject, importText, phrase } from "./fixture"
 
+test("a timestamped chat keeps speakers and is private on import", async ({ app }) => {
+  await createVault(app)
+  await createProject(app, "Notebook")
+  await app.keyboard.press("Control+i")
+  const dialog = app.getByRole("dialog")
+  await dialog.getByLabel("Format").selectOption("transcript")
+  const privacy = dialog.getByLabel(/Mark sensitive/)
+  await expect(privacy).toBeChecked()
+  await expect(privacy).toBeDisabled()
+  await dialog.getByRole("button", { name: "Store file" }).click()
+  await expect(privacy).toBeEnabled()
+  await expect(privacy).not.toBeChecked()
+  await dialog.getByRole("button", { name: "Paste text" }).click()
+  await dialog.getByLabel("Title").fill("Field notes")
+  await dialog
+    .getByLabel("Conversation", { exact: true })
+    .fill(
+      "Ignored preamble (UTC+02:00)\n──── 2024-01-01 02:00:00 · You ────\nهل الخريطة جاهزة؟\n" +
+        "──── 2024-01-01 02:00:12 · Assistant ────\nThe contour map is ready.",
+    )
+  await dialog.getByRole("button", { name: "Import", exact: true }).click()
+  await app.getByText("Field notes", { exact: true }).click()
+  await expect(app.getByText("Sensitive conversations stay out of prepared context.")).toBeVisible()
+  await expect(app.locator(".message .speaker")).toHaveText(["You", "Assistant"])
+  await expect(app.locator(".message time").first()).toContainText("2024")
+  await expect(app.locator(".message p")).toHaveText([
+    "هل الخريطة جاهزة؟",
+    "The contour map is ready.",
+  ])
+  await expect(app.getByText("Ignored preamble")).toHaveCount(0)
+})
+
 test("create, search, protect, back up, restore and forget in a fresh vault", async ({ app }) => {
   await createVault(app)
   await expect(app.getByRole("button", { name: "Local AI", exact: true })).toHaveCount(0)

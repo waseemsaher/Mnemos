@@ -8,6 +8,8 @@ After verifying the archive digest against a trusted copy, extract it into a new
 
 Select **New vault** and a fresh location for testing. Keep the passphrase separately. Create a project, press **Ctrl+I** and import the included `examples/madar.json` as JSON. Search for `SQLite` or `الخريطة`. In **Backups**, save an encrypted snapshot. Lock the vault, restore the snapshot to another new location and choose **Verify**. [Desktop guide](https://github.com/waseemsaher/Mnemos/blob/main/docs/desktop/README.md)
 
+To try account migration, choose **Import file** and **Timestamped chat**, then select `examples/field-notes.txt`. Open the result and check both speakers. Search for `contour` as the vault owner. The imported chat is marked sensitive and excluded from prepared context. This option reads a formatted text copy that you select. It has no access to your account.
+
 ## Install for this login
 
 Read the included **INSTALL.md** before running `./install.sh --desktop-entry`. To install only the CLI, run `./install.sh --cli-only`. Neither option needs administrator rights. Keep personal files and vaults outside this directory. Exit Mnemos and run the matching `./uninstall.sh` to remove the installation. Removing Mnemos leaves vaults, snapshots, personal settings and separately registered integrations in place.

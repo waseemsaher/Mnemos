@@ -231,7 +231,7 @@ impl Vault {
                 ensure!(data.len()<=8<<20,"Paste exceeds 8 MiB. Import a file instead");
                 self.ingest(project,sensitive,|emit|{
                     for mut c in mnemos_importers::parse(format,&title,data.as_bytes())?{
-                        if matches!(format,"txt"|"md") && let Some(s)=&source {c.source=s.clone();}
+                        if matches!(format,"txt"|"md"|"transcript") && let Some(s)=&source {c.source=s.clone();}
                         emit(Entry::Conversation(c))?;
                     }
                     Ok(())

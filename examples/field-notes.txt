@@ -1,0 +1,11 @@
+Field notes  ·  Cairo time (UTC+02:00)
+Sample header omitted on import
+
+──── 2024-01-01 02:00:00  ·  You ────
+
+هل نحتاج إلى اتصال بالإنترنت؟
+
+──── 2024-01-01 02:00:12  ·  Assistant ────
+
+The contour map works offline.
+Keep the coordinates on this device.

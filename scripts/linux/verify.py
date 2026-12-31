@@ -92,8 +92,15 @@ def verify(package, home, install):
     require(cli("search", "SQLite")[0]["title"] == "Offline design", "English search")
     require(cli("search", "الخريطة")[0]["title"] == "تجربة الخريطة", "Arabic search")
 
+    notes = package / "examples/field-notes.txt"
+    load = ["import", "--project", "1", "--format", "transcript", notes]
+    require(cli(*load)["imported"] == 1, "timestamped chat import")
+    require(cli(*load)["duplicates"] == 1, "duplicate timestamped chat")
+    require(cli("search", "contour")[0]["title"] == "field-notes", "owner search")
+    require(not cli("search", "omitted"), "transcript header was indexed")
     request = ["context", "--project", "1", "--destination", "sample-2"]
     draft = cli(*request)
+    require("contour" not in draft["text"], "sensitive chat in context")
     require(len(draft["sources"]) == 3 and draft["estimated_tokens"] <= 500, "unexpected draft")
     require(cli(*request, "--confirm-shared", draft["review"])["confirmed"], "confirmation")
     require(cli(*request, "--retained")["text"] == "", "repeated excerpts")
@@ -146,7 +153,7 @@ def verify(package, home, install):
         stdin=b"wrong synthetic passphrase\n", failure=True)
     require(not recovery.exists(), "failed recovery published a file")
     restored = cli("--vault", recovery, "restore", snapshot)
-    require(restored["messages"] == 3, "recovery count")
+    require(restored["messages"] == 5, "recovery count")
     require(cli("--vault", recovery, "verify")["ok"], "restored vault verification")
     require(cli("--vault", recovery, *request, "--retained")["text"] == draft["text"],
             "recovery assumed the destination still had earlier excerpts")

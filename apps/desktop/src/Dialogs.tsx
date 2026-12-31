@@ -149,7 +149,8 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
   const [format, setFormat] = useState<Format>("txt")
   const [sensitive, setSensitive] = useState(false)
   const { busy, submit, error } = useTask()
-  const text = format === "txt" || format === "md"
+  const transcript = mode !== "file" && format === "transcript"
+  const text = format === "txt" || format === "md" || transcript
   const modes: [Mode, string][] = [
     ["paste", t("Paste text", "لصق نص")],
     ["load", t("Import file", "استيراد محادثات")],
@@ -165,12 +166,12 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
             format,
             data,
             source: source.trim() || undefined,
-            sensitive,
+            sensitive: sensitive || transcript,
           })
         : await transfer(session.id, "import_file", {
             project,
             format: mode === "file" ? "file" : format,
-            sensitive,
+            sensitive: sensitive || transcript,
           })
     if (!result) return
     refresh()
@@ -240,6 +241,7 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
                   >
                     <option value="txt">{t("Plain text", "نص عادي")}</option>
                     <option value="md">Markdown</option>
+                    <option value="transcript">{t("Timestamped chat", "محادثة مؤرّخة")}</option>
                     <option value="json">JSON</option>
                     <option value="jsonl">JSONL</option>
                     <option value="chatgpt">ChatGPT JSON</option>
@@ -251,6 +253,20 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
                 </label>
               )}
             </div>
+            {transcript && (
+              <div className="notice">
+                <p>
+                  {t(
+                    "Include the UTC offset and speaker lines as shown below. Header notes are skipped. This chat stays sensitive until you review it.",
+                    "أدرج فرق التوقيت وأسطر المتحدثين كما في المثال. تُتخطّى ملاحظات المقدمة، وتُحفظ المحادثة كمحتوى حساس حتى تراجعها.",
+                  )}
+                  <br />
+                  <code dir="ltr">(UTC+02:00)</code>
+                  <br />
+                  <code dir="ltr">──── 2024-01-01 02:00:00 · You ────</code>
+                </p>
+              </div>
+            )}
             {mode === "paste" ? (
               <>
                 {text && (
@@ -316,7 +332,8 @@ function ImportDialog({ project: initial, file }: { project?: number; file?: boo
             <label className="check">
               <input
                 type="checkbox"
-                checked={sensitive}
+                checked={sensitive || transcript}
+                disabled={transcript}
                 onChange={(e) => setSensitive(e.target.checked)}
               />
               <span>

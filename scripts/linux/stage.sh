@@ -26,7 +26,7 @@ install -m 600 LICENSE docs/licenses/SQLCipher.txt "$notices"/{cli,desktop}-noti
 install -m 600 apps/extension/identifiers.json "$dest/extension/"
 install -m 600 apps/extension/scripts/register.mjs "$dest/extension/scripts/"
 cp -R apps/extension/dist/{chromium,firefox} "$dest/extension/"
-install -m 600 examples/madar.json "$dest/examples/"
+install -m 600 examples/{madar.json,field-notes.txt} "$dest/examples/"
 install -m 600 PRIVACY.md SECURITY.md "$dest/"
 install -m 600 scripts/linux/START-HERE.md "$dest/"
 install -m 600 docs/installation/linux.md "$dest/INSTALL.md"
