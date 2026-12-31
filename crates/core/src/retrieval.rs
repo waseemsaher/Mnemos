@@ -5,14 +5,54 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::{collections::HashSet, sync::LazyLock};
 
+// Keep assignment checks aligned with apps/extension/src/draft.ts. A delimiter
+// can be part of an environment variable prefix, e.g. APP_DATABASE_PASSWORD.
+// Closing quotes may be escaped when JSON is pasted into another JSON string.
+// Explicit delimiters avoid the Unicode word-boundary slow path on Arabic text.
 static SENSITIVE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"(?i)([\u{202a}-\u{202e}\u{2066}-\u{2069}]|-----BEGIN [^\n]*PRIVATE KEY-----|\b(?:password|passphrase|api[_-]?key|secret|access[_-]?token)\s*[:=]|\bBearer\s+\S{8,}|\b(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{12,}|\b[\w.+-]+@[\w.-]+\.\w{2,})"
-).expect("valid secret patterns")
+        r#"(?ix)
+        [\u{202a}-\u{202e}\u{2066}-\u{2069}]
+        | -----BEGIN\x20[^\n]*PRIVATE\x20KEY-----
+        | (?:^|[^a-z0-9])(?:
+            password | passwd | passphrase | api[_\x20-]?key | private[_\x20-]?key
+            | (?:(?:api|client)[_\x20-]?)?secret(?:[_\x20-]?(?:access[_\x20-]?)?key)?
+            | (?:(?:access|refresh|auth|session|api|id|bearer|csrf|private)[_\x20-]?)?token
+            | authorization | (?:set[_\x20-]?)?cookie | session[_\x20-]?id
+          )(?:\\*["'\x60])?\s*[:=]
+        | (?:^|[^a-z0-9])Bearer\s+\S{8,}
+        | (?:^|[^a-z0-9])(?:sk-|gh[pousr]_|github_pat_)[A-Za-z0-9_-]{12,}
+        | [\w.+-]+@[\w.-]+\.\w{2,}"#,
+    )
+    .expect("valid secret patterns")
 });
 
 pub fn looks_sensitive(s: &str) -> bool {
-    SENSITIVE.is_match(s)
+    if SENSITIVE.is_match(s) {
+        return true;
+    }
+    // Check one layer of JSON Unicode escapes without altering stored text.
+    // Each input byte is visited a bounded number of times, even on malformed
+    // input. Avoid allocating for ordinary conversation text.
+    let Some((prefix, rest)) = s.split_once(r"\u") else {
+        return false;
+    };
+    let mut decoded = String::with_capacity(s.len());
+    decoded.push_str(prefix);
+    for part in rest.split(r"\u") {
+        if let Some((hex, suffix)) = part.split_at_checked(4)
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            && let Ok(n) = u32::from_str_radix(hex, 16)
+            && let Some(c) = char::from_u32(n)
+        {
+            decoded.push(c);
+            decoded.push_str(suffix);
+        } else {
+            decoded.push_str(r"\u");
+            decoded.push_str(part);
+        }
+    }
+    SENSITIVE.is_match(&decoded)
 }
 
 fn fold(c: char) -> Option<char> {
@@ -107,7 +147,12 @@ fn excerpt(text: &str, words: &[String], max: usize) -> String {
     s
 }
 
-fn alias(db: &Connection, project: Option<i64>, query: &str) -> Result<Option<i64>> {
+fn alias(
+    db: &Connection,
+    project: Option<i64>,
+    query: &str,
+    shareable_only: bool,
+) -> Result<Option<i64>> {
     let mut q =
         db.prepare("SELECT id,name,aliases FROM projects WHERE (?1 IS NULL OR id=?1) ORDER BY id")?;
     let mut rows = q.query([project])?;
@@ -116,7 +161,10 @@ fn alias(db: &Connection, project: Option<i64>, query: &str) -> Result<Option<i6
     while let Some(r) = rows.next()? {
         let name: String = r.get(1)?;
         let aliases: Vec<String> = serde_json::from_str(r.get_ref(2)?.as_str()?)?;
-        if normalize(&name) == query || aliases.iter().any(|a| normalize(a.trim()) == query) {
+        let matches = |name: &str| {
+            normalize(name.trim()) == query && (!shareable_only || !looks_sensitive(name))
+        };
+        if matches(&name) || aliases.iter().any(|a| matches(a)) {
             if matching.is_some() {
                 return Ok(None);
             }
@@ -404,7 +452,7 @@ impl Vault {
         let mut words = Vec::new();
         if let Some(query) = s.query {
             label(query, 512)?;
-            if let Some(id) = alias(&self.db, s.project, query)? {
+            if let Some(id) = alias(&self.db, s.project, query, s.shareable_only)? {
                 s.project = Some(id);
             } else {
                 words = terms(query);
@@ -428,6 +476,17 @@ impl Vault {
                 continue;
             };
             let content = r.get_ref(8)?.as_str()?;
+            // Check the untruncated message before returning an excerpt. A
+            // keyword window could otherwise omit a field name and retain its
+            // value. Owner searches still return the original for correction.
+            if s.shareable_only
+                && (looks_sensitive(content)
+                    || looks_sensitive(r.get_ref(3)?.as_str()?)
+                    || looks_sensitive(r.get_ref(4)?.as_str()?)
+                    || looks_sensitive(r.get_ref(5)?.as_str()?))
+            {
+                continue;
+            }
             items.push(json!({
                 "id":id,"conversation":r.get::<_,i64>(1)?,"project":r.get::<_,i64>(2)?,
                 "title":r.get::<_,String>(3)?,"source":r.get::<_,String>(4)?,"role":r.get::<_,String>(5)?,

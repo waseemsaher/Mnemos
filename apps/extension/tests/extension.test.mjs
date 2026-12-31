@@ -47,6 +47,17 @@ test('estimate by UTF-8 bytes and block unsafe draft edits', () => {
   assert.equal(previewWarning('نظام SQLite يعمل محليًا', 25), '')
 })
 
+test('browser and desktop block the same synthetic assignments as the vault', async () => {
+  const examples = JSON.parse(readFileSync('../../tests/fixtures/assignment-patterns.json', 'utf8'))
+  for (const target of ['chromium', 'firefox']) {
+    const { draftRisk } = await import('../dist/' + target + '/draft.js')
+    for (const input of examples.restricted) assert.equal(draftRisk(input), 'secrets', input)
+    for (const input of examples.ordinary) assert.equal(draftRisk(input), undefined, input)
+    assert.equal(draftRisk('password' + '\\'.repeat(15000)), undefined)
+    assert.equal(draftRisk('\\u0041'.repeat(2000) + ' APP_PASSWORD=[example]'), 'secrets')
+  }
+})
+
 test('reject concurrent and stale messages after disconnect', async () => {
   let reply, disconnect
   let count = 0

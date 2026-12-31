@@ -1,4 +1,4 @@
-use crate::{Vault, retrieval::normalize};
+use crate::{Vault, looks_sensitive, retrieval::normalize};
 use anyhow::{Context, Result, ensure};
 use mnemos_importers::{Conversation, Entry, Message};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -64,11 +64,46 @@ pub(crate) fn unindex(db: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// Use the current detector on an older record, including fields that are not
+/// present in an excerpt. Stream one message at a time for long conversations.
+pub(crate) fn contains_sensitive_text(db: &Connection, id: i64) -> Result<bool> {
+    let mut meta = db.prepare_cached(
+        "SELECT c.title,c.source,m.tags FROM conversations c
+         LEFT JOIN memories m ON m.id=c.id WHERE c.id=?",
+    )?;
+    let mut metadata = meta.query([id])?;
+    let row = metadata.next()?.context("Unknown conversation")?;
+    if looks_sensitive(row.get_ref(0)?.as_str()?) || looks_sensitive(row.get_ref(1)?.as_str()?) {
+        return Ok(true);
+    }
+    if let Some(tags) = row.get_ref(2)?.as_str_or_null()?
+        && serde_json::from_str::<Vec<String>>(tags)?
+            .iter()
+            .any(|tag| looks_sensitive(tag))
+    {
+        return Ok(true);
+    }
+    let mut query = db.prepare_cached("SELECT role,content FROM messages WHERE conversation=?")?;
+    let mut rows = query.query([id])?;
+    while let Some(row) = rows.next()? {
+        if looks_sensitive(row.get_ref(0)?.as_str()?) || looks_sensitive(row.get_ref(1)?.as_str()?)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn sensitivity(db: &Connection, id: i64, sensitive: bool) -> Result<()> {
     if sensitive {
         for child in crate::memory::derived(db, id)? {
             crate::memory::restrict(db, child)?;
         }
+    } else {
+        ensure!(
+            !contains_sensitive_text(db, id)?,
+            "Detected sensitive text. Import a redacted copy before sharing"
+        );
     }
     let title: String = db.query_row("SELECT title || ' ' || coalesce((SELECT tags FROM memories WHERE id=?1),'') FROM conversations WHERE id=?1", [id], |r| {
         r.get(0)
@@ -107,11 +142,11 @@ pub(crate) fn insert(
     let hash = digest(&c, file)?;
     let sensitive = sensitive
         || c.sensitive
-        || crate::retrieval::looks_sensitive(&c.title)
-        || crate::retrieval::looks_sensitive(&c.source)
+        || looks_sensitive(&c.title)
+        || looks_sensitive(&c.source)
         || c.messages
             .iter()
-            .any(|m| crate::retrieval::looks_sensitive(&m.content));
+            .any(|m| looks_sensitive(&m.role) || looks_sensitive(&m.content));
     if let Some((id, was_sensitive)) = db
         .query_row(
             "SELECT id,sensitive FROM conversations WHERE project=? AND digest=?",
@@ -170,7 +205,7 @@ pub(crate) fn save_file(
             .exists([&sha])?;
     if protected {
         let linked = db
-            .prepare("SELECT conversation FROM files WHERE sha256=? AND conversation IS NOT NULL")?
+            .prepare("SELECT conversation FROM files WHERE sha256=? AND protected=0 AND conversation IS NOT NULL")?
             .query_map([&sha], |r| r.get::<_, i64>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for &id in &linked {
@@ -180,7 +215,7 @@ pub(crate) fn save_file(
             );
         }
         db.execute(
-            "UPDATE files SET protected=1,sensitive=1,conversation=NULL WHERE sha256=?",
+            "UPDATE files SET protected=1,sensitive=1,conversation=NULL WHERE sha256=? AND protected=0",
             [&sha],
         )?;
         for c in linked {
@@ -404,6 +439,13 @@ impl Vault {
             );
         }
         if let Some(sensitive) = sensitive {
+            ensure!(
+                sensitive
+                    || !tx
+                        .prepare("SELECT 1 FROM files WHERE conversation=? AND protected=1")?
+                        .exists([id])?,
+                "Protected files must remain private"
+            );
             sensitivity(&tx, id, sensitive)?;
         } else if let Some(project) = project {
             project_exists(&tx, project)?;
@@ -437,13 +479,17 @@ impl Vault {
 
     pub(crate) fn file_sensitivity(&mut self, id: i64, sensitive: bool) -> Result<Value> {
         let tx = self.db.transaction()?;
-        let (project, protected, conversation): (i64, bool, Option<i64>) = tx.query_row(
-            "SELECT project,protected,conversation FROM files WHERE id=?",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )?;
+        let (project, protected, conversation, name): (i64, bool, Option<i64>, String) = tx
+            .query_row(
+                "SELECT project,protected,conversation,name FROM files WHERE id=?",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )?;
         ensure!(
-            !protected || sensitive,
+            sensitive
+                || (!protected
+                    && !looks_sensitive(&name)
+                    && !mnemos_importers::is_protected(&name)),
             "Protected files must remain private"
         );
         if let Some(source) = conversation {

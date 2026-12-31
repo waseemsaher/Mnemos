@@ -255,7 +255,7 @@ impl Vault {
             },
             Context{project,budget,level,query,conversation,exclude}=>self.context(project,budget.unwrap_or(500),level.unwrap_or(2),query.as_deref(),conversation,&exclude),
             FileSensitivity{file,sensitive}=>self.file_sensitivity(file,sensitive),
-            Files{project,limit,offset}=>self.list("SELECT id,project,name,sha256,length(data),protected,conversation IS NOT NULL,sensitive,version,stored_at,conversation
+            Files{project,limit,offset}=>self.list("SELECT id,project,name,sha256,length(data),protected,conversation IS NOT NULL AND NOT protected,sensitive,version,stored_at,CASE WHEN NOT protected THEN conversation END
                 FROM files JOIN blobs USING(sha256) WHERE (?1 IS NULL OR project=?1) ORDER BY id DESC LIMIT ?2 OFFSET ?3",
                 params![project,page(limit)?,offset.unwrap_or(0)],|r|Ok(json!({
                     "id":r.get::<_,i64>(0)?,"project":r.get::<_,i64>(1)?,"name":r.get::<_,String>(2)?,"sha256":r.get::<_,String>(3)?,"size":r.get::<_,i64>(4)?,"protected":r.get::<_,bool>(5)?,"indexed":r.get::<_,bool>(6)?,

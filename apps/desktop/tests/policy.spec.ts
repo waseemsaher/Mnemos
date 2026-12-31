@@ -205,6 +205,10 @@ test("draft edits cannot introduce credentials, addresses or hidden direction co
   const copy = app.getByRole("button", { name: "Copy context" })
   for (const [sample, warning] of [
     ["password: [example]", /credentials/],
+    ['{"access_token":"[example]"}', /credentials/],
+    ["OPENAI_API_KEY=[example]", /credentials/],
+    ['{\\"clientSecret\\":\\"[example]\\"}', /credentials/],
+    ['{"\\u0070assword":"[example]"}', /credentials/],
     ["contact@demo.invalid", /email addresses/],
     ["مدار \u202eSQLite\u202c", /reading order/],
   ] as const) {

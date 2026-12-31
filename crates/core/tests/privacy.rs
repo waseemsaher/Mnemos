@@ -8,6 +8,103 @@ const CLIENT: &str = "mcp:editor";
 const PASS: &str = "synthetic test passphrase";
 
 #[test]
+fn assignment_examples_match_the_browser_and_desktop_draft_checks() -> Result<()> {
+    let samples: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/assignment-patterns.json"
+    ))?;
+    for (group, expected) in [("restricted", true), ("ordinary", false)] {
+        for sample in samples[group].as_array().unwrap() {
+            assert_eq!(
+                mnemos_core::looks_sensitive(sample.as_str().unwrap()),
+                expected,
+                "{sample}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn credential_assignments_stay_visible_to_the_owner_and_out_of_all_handoffs() -> Result<()> {
+    let mut v = Vault::incognito()?;
+    let name = "APP_PASSWORD=[example]";
+    let alias = r#"{"refreshToken":"[example]"}"#;
+    v.execute(json!({"op":"project","name":name,"aliases":[alias,"مدار"]}))?;
+    v.execute(permit(CLIENT, "read"))?;
+    v.execute(json!({"op":"import","project":1,"title":"Map","data":"A quiet lake"}))?;
+    for (title, source, body) in [
+        ("Draft", "Manual", r#"{"password":"[example]"}"#),
+        ("OPENAI_API_KEY=[example]", "Manual", "Caption"),
+        ("Field journal", "CLIENT_SECRET=[example]", "Sketch"),
+    ] {
+        v.execute(json!({"op":"import","project":1,"title":title,"source":source,"data":body}))?;
+    }
+    v.execute(json!({"op":"remember","project":1,"kind":"working","status":"confirmed",
+        "content":"Sensitive metadata","tags":[alias],"sensitive":false,"pinned":false,"confidence":100}))?;
+    for id in 2..=4 {
+        assert!(
+            v.execute(json!({"op":"sensitivity","conversation":id,"sensitive":false}))
+                .is_err()
+        );
+    }
+    let file = tempdir()?;
+    let path = file.path().join("settings.json");
+    fs::write(&path, r#"{"access_token":"[example]"}"#)?;
+    v.execute(json!({"op":"import_file","project":1,"path":path,"format":"file"}))?;
+    assert!(
+        v.execute(json!({"op":"file_sensitivity","file":1,"sensitive":false}))
+            .is_err()
+    );
+    assert_eq!(v.execute(json!({"op":"privacy"}))?["sensitive"], 5);
+    let owner = json!({"op":"search","project":1,"query":alias});
+    assert_eq!(v.execute(owner.clone())?.as_array().unwrap().len(), 6);
+    for client in ["browser", "local-ai", CLIENT] {
+        assert_eq!(v.execute_as(client, owner.clone())?, json!([]));
+        assert_eq!(
+            v.execute_as(client, request("project_info"))?["name"],
+            "Private project 1"
+        );
+        let scope = json!({"op":"context","project":1,"query":"مدار"});
+        let output = v.execute_as(client, scope)?;
+        assert!(output["text"].as_str().unwrap().contains("quiet lake"));
+        assert!(!output.to_string().contains("[example]"));
+        assert_eq!(output["sources"].as_array().unwrap().len(), 1);
+        let hits = v.execute_as(client, request("search"))?;
+        assert_eq!(hits.as_array().unwrap().len(), 1);
+        assert_eq!(hits[0]["title"], "Map");
+    }
+    v.execute(json!({"op":"verify"}))?;
+    Ok(())
+}
+
+#[test]
+fn a_keyword_window_cannot_separate_an_old_assignment_from_its_value() -> Result<()> {
+    let dir = tempdir()?;
+    let path = dir.path().join("library");
+    let mut v = Vault::create(&path, PASS)?;
+    v.execute(json!({"op":"project","name":"Orbit"}))?;
+    v.execute(json!({"op":"import","project":1,"title":"Notes","data":"Canary"}))?;
+    // Model an older index that classified the row before the current checks.
+    // The matched text and index membership remain in place.
+    let db = rusqlite::Connection::open(&path)?;
+    db.key(Some("main"), PASS, false)?;
+    db.execute(
+        "UPDATE messages SET content=? WHERE id=1",
+        [format!("APP_PASSWORD={}Canary", "x".repeat(500))],
+    )?;
+    drop(db);
+    let request = json!({"op":"search","project":1,"query":"Canary"});
+    let owner = v.execute(request.clone())?;
+    assert!(owner[0]["excerpt"].as_str().unwrap().contains("Canary"));
+    assert!(!owner[0]["excerpt"].as_str().unwrap().contains("PASSWORD"));
+    assert_eq!(v.execute_as("browser", request)?, json!([]));
+    let context = json!({"op":"context","project":1,"query":"Canary"});
+    assert_eq!(v.execute(context.clone())?["text"], "");
+    assert_eq!(v.execute_as("local-ai", context)?["text"], "");
+    Ok(())
+}
+
+#[test]
 fn hidden_direction_controls_are_preserved_for_the_owner_and_excluded_from_sharing() -> Result<()> {
     let mut v = Vault::incognito()?;
     v.execute(json!({"op":"project","name":"مدار"}))?;

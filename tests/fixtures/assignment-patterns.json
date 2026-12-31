@@ -1,0 +1,37 @@
+{
+  "restricted": [
+    "password: [example]",
+    "APP_PASSWORD=[example]",
+    "OPENAI_API_KEY = [example]",
+    "AWS_SECRET_ACCESS_KEY=[example]",
+    "USER_AUTH_TOKEN=[example]",
+    "SESSION_ID=[example]",
+    "Authorization: [example]",
+    "Set-Cookie: [example]",
+    "الاختبار API key: [example]",
+    "{ \"password\" : \"[example]\" }",
+    "{\"access_token\":\"[example]\"}",
+    "{'refreshToken': '[example]'}",
+    "{\"clientSecret\": \"[example]\"}",
+    "{\"apiKey\":\"[example]\"}",
+    "{\"cookie\":\"[example]\"}",
+    "{\\\"private_key\\\":\\\"[example]\\\"}",
+    "{\\\"secret\\\" : \\\"[example]\\\"}",
+    "{\\\"api\\u005fkey\\\": \\\"[example]\\\"}",
+    "{\"\\u0070assword\":\"[example]\"}",
+    "{\\u0022token\\u0022\\u003a\\u0022[example]\\u0022}"
+  ],
+  "ordinary": [
+    "Review the password policy.",
+    "An API key is optional.",
+    "No secrets were imported.",
+    "Token count: 23",
+    "password_hint=[example]",
+    "asset_token_count=5",
+    "passphrase_length=20",
+    "mysecretary: [example]",
+    "{\"items\":4,\"type\":\"password\"}",
+    "SQLite يعمل دون اتصال",
+    "These are literal sequences \\u, \\u1, \\uxxxx and \\uD800"
+  ]
+}

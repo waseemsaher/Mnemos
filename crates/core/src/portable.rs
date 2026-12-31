@@ -237,7 +237,11 @@ impl Manifest {
             );
             if let Some(source) = file.index_conversation {
                 ensure!(
-                    !file.protected && source > 0 && sources.insert(source, file.project).is_none(),
+                    // A protected legacy source can retain a reference for dependent
+                    // memories. It is always omitted, so its claims remain deferred.
+                    (!file.protected || file.sensitive)
+                        && source > 0
+                        && sources.insert(source, file.project).is_none(),
                     "Invalid file provenance"
                 );
             }

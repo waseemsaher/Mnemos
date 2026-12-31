@@ -34,7 +34,8 @@ fn verify(db: &Connection) -> Result<()> {
     ensure!(
         !db.prepare(
             "SELECT 1 FROM files f LEFT JOIN conversations c ON f.conversation=c.id
-            WHERE (f.protected AND (f.sensitive=0 OR f.conversation IS NOT NULL))
+            WHERE (f.protected AND (f.sensitive=0 OR EXISTS(
+                SELECT 1 FROM messages WHERE conversation=f.conversation)))
             OR f.sensitive<>c.sensitive OR f.project<>c.project"
         )?
         .exists([])?,

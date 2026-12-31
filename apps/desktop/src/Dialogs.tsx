@@ -429,8 +429,8 @@ function FileDialog({ file }: { file: VaultFile }) {
             <p className="notice">
               {file.sensitive
                 ? t(
-                    "This may allow indexed text in context and permitted integrations. Linked notes keep their own restrictions.",
-                    "قد يُسمح بإدراج النص المفهرس في السياق والتكاملات المصرّح بها. تبقى قيود الملاحظات المرتبطة.",
+                    "Allow indexed text in context and permitted integrations. Linked notes keep their restrictions. If a privacy check blocks this file, import a redacted copy.",
+                    "اسمح بإدراج النص المفهرس في السياق والتكاملات المصرّح بها. تبقى قيود الملاحظات المرتبطة. إذا منع فحص الخصوصية مشاركة الملف، فاستورد نسخة بعد حذف المعلومات الحساسة.",
                   )
                 : t(
                     "Exclude indexed text and linked notes from prepared context. This does not affect backups or earlier copies.",
@@ -573,8 +573,8 @@ function Confirm({
             <p className="notice">
               {c?.sensitive
                 ? t(
-                    "This allows excerpts in prepared context. Review the conversation first for sensitive details.",
-                    "يسمح هذا باستخدام مقتطفات في السياق. راجع المحادثة أولًا بحثًا عن معلومات حساسة.",
+                    "Review the conversation before allowing excerpts in context. If a privacy check blocks sharing, import a copy with sensitive details removed.",
+                    "راجع المحادثة قبل السماح باستعمال مقتطفات منها في السياق. إذا منع فحص الخصوصية المشاركة، فاستورد نسخة بعد حذف المعلومات الحساسة.",
                   )
                 : t(
                     "This excludes the conversation from prepared context. It stays searchable locally and is included in full backups and exports.",
