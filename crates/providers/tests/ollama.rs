@@ -201,6 +201,14 @@ fn cloud_enabled_remote_or_uninstalled_models_never_receive_content() {
     let mut vault = fixture();
     for replies in [
         vec![Reply::Json(json!({"cloud":{"disabled":false}}))],
+        vec![Reply::Json(
+            json!({"cloud":{"disabled":true},"error":"could not read status"}),
+        )],
+        vec![
+            status(),
+            Reply::Json(json!({"error":"incomplete list","models":[{"name":MODEL,
+            "size":1,"digest":"a".repeat(64)}]})),
+        ],
         vec![Reply::Json(json!({"cloud":{}}))],
         vec![status(), Reply::Json(json!({"models":[]}))],
         vec![

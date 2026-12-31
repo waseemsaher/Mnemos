@@ -56,10 +56,12 @@ struct Cloud {
 }
 #[derive(Deserialize)]
 struct Status {
+    error: Option<String>,
     cloud: Cloud,
 }
 #[derive(Deserialize)]
 struct Tags {
+    error: Option<String>,
     models: Vec<Model>,
 }
 #[derive(Deserialize)]
@@ -154,14 +156,21 @@ impl Ollama {
     }
 }
 
-impl LocalProvider for Ollama {
-    fn preflight(&self, capability: Capability) -> ProviderResult<()> {
-        let status: Status = self.request("/api/status", None, 4096)?;
-        if !status.cloud.disabled {
+impl Status {
+    fn check(self) -> ProviderResult<()> {
+        if self.error.is_some() || !self.cloud.disabled {
             return Err(Failure::CloudPolicyUnverified);
         }
-        let tags: Tags = self.request("/api/tags", None, 1024 * 1024)?;
-        let mut matches = tags.models.iter().filter(|model| model.name == self.model);
+        Ok(())
+    }
+}
+
+impl Tags {
+    fn check(&self, name: &str, capability: Capability) -> ProviderResult<()> {
+        if self.error.is_some() {
+            return Err(Failure::ModelUnavailable);
+        }
+        let mut matches = self.models.iter().filter(|model| model.name == name);
         let model = matches.next().ok_or(Failure::ModelUnavailable)?;
         let capability = if capability == Capability::Embed {
             "embedding"
@@ -176,7 +185,7 @@ impl LocalProvider for Ollama {
             || model.size == 0
             || model.remote_model.is_some()
             || model.remote_host.is_some()
-            || model.model.as_ref().is_some_and(|id| id != &self.model)
+            || model.model.as_ref().is_some_and(|id| id != name)
             || model
                 .capabilities
                 .as_ref()
@@ -187,6 +196,14 @@ impl LocalProvider for Ollama {
             return Err(Failure::ModelUnavailable);
         }
         Ok(())
+    }
+}
+
+impl LocalProvider for Ollama {
+    fn preflight(&self, capability: Capability) -> ProviderResult<()> {
+        self.request::<Status>("/api/status", None, 4096)?.check()?;
+        self.request::<Tags>("/api/tags", None, 1024 * 1024)?
+            .check(&self.model, capability)
     }
 }
 
@@ -202,19 +219,25 @@ impl TextGeneration for Ollama {
     }
 
     fn generate(&self, approved: Approved<'_>) -> ProviderResult<String> {
-        let answer: Generated = self.request("/api/generate", Some(approved), 256 * 1024)?;
-        if answer.error.is_some()
-            || answer.model != self.model
-            || !answer.done
-            || answer.response.trim().is_empty()
-            || answer.response.len() > 16 * 1024
+        self.request::<Generated>("/api/generate", Some(approved), 256 * 1024)?
+            .check(&self.model)
+    }
+}
+
+impl Generated {
+    fn check(self, name: &str) -> ProviderResult<String> {
+        if self.error.is_some()
+            || self.model != name
+            || !self.done
+            || self.response.trim().is_empty()
+            || self.response.len() > 16 * 1024
         {
             return Err(Failure::InvalidReply);
         }
-        if looks_sensitive(&answer.response) {
+        if looks_sensitive(&self.response) {
             return Err(Failure::SensitiveReply);
         }
-        Ok(answer.response)
+        Ok(self.response)
     }
 }
 
@@ -240,6 +263,97 @@ impl Embeddings for Ollama {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn policy_must_explicitly_disable_cloud_without_an_error() {
+        for (reply, expected) in [
+            (json!({"cloud":{"disabled":true}}), Ok(())),
+            (
+                json!({"cloud":{"disabled":false}}),
+                Err(Failure::CloudPolicyUnverified),
+            ),
+            (
+                json!({"cloud":{"disabled":true},"error":"status unavailable"}),
+                Err(Failure::CloudPolicyUnverified),
+            ),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<Status>(reply).unwrap().check(),
+                expected
+            );
+        }
+        for invalid in [
+            json!({}),
+            json!({"cloud":{}}),
+            json!({"cloud":{"disabled":"true"}}),
+        ] {
+            assert!(serde_json::from_value::<Status>(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn model_metadata_must_be_unambiguous_and_consistent() {
+        let model = json!({"name":"trail:local", "size":1, "digest":"a".repeat(64),
+            "capabilities":["embedding"]});
+        let check = |tags, capability| {
+            serde_json::from_value::<Tags>(tags)
+                .unwrap()
+                .check("trail:local", capability)
+        };
+        let valid = json!({"models":[model]});
+        assert_eq!(check(valid.clone(), Capability::Embed), Ok(()));
+        let refused = Err(Failure::ModelUnavailable);
+        assert_eq!(check(valid, Capability::Generate), refused);
+        for invalid in [
+            json!({"models":[model], "error":"incomplete list"}),
+            json!({"models":[model, model]}),
+            json!({"models":[]}),
+        ] {
+            assert_eq!(check(invalid, Capability::Embed), refused);
+        }
+        for (field, value) in [
+            ("size", json!(0)),
+            ("model", json!("another:local")),
+            ("digest", json!("z".repeat(64))),
+            ("remote_host", json!("example.invalid")),
+            ("remote_model", json!("remote")),
+        ] {
+            let mut altered = model.clone();
+            altered[field] = value;
+            assert_eq!(
+                check(json!({"models":[altered]}), Capability::Embed),
+                refused
+            );
+        }
+    }
+
+    #[test]
+    fn generated_text_requires_the_requested_model_and_a_complete_nonprivate_answer() {
+        let answer = json!({"model":"trail:local","response":"العمل دون اتصال [1]","done":true});
+        let check = |reply| {
+            serde_json::from_value::<Generated>(reply)
+                .unwrap()
+                .check("trail:local")
+        };
+        assert_eq!(check(answer.clone()).unwrap(), "العمل دون اتصال [1]");
+        for (field, value, failure) in [
+            ("error", json!("incomplete"), Failure::InvalidReply),
+            ("done", json!(false), Failure::InvalidReply),
+            ("model", json!("other:local"), Failure::InvalidReply),
+            ("response", json!(" ".repeat(4)), Failure::InvalidReply),
+            ("response", json!("x".repeat(16385)), Failure::InvalidReply),
+            (
+                "response",
+                json!("reply@demo.invalid"),
+                Failure::SensitiveReply,
+            ),
+            ("response", json!("\u{202e}text"), Failure::SensitiveReply),
+        ] {
+            let mut altered = answer.clone();
+            altered[field] = value;
+            assert_eq!(check(altered), Err(failure));
+        }
+    }
 
     #[test]
     fn only_simple_local_tags() {

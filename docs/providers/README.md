@@ -49,6 +49,8 @@ Local software may log or forward requests independently. Verify the process lis
 
 Use [the public Rust library](../../crates/providers/src/lib.rs) from a trusted local client. Construct a `Plan`, render its complete `preview()`, then call `run_approved` with the user's approved digest. Provider implementations supply pure request builders, a policy preflight and separate generation and embedding operations. Do not expose arbitrary URLs, bypass the preview or execute model output.
 
+An explicit provider error on the status or model list response stops inference even if the same response also includes plausible metadata. The offline checks cover those responses, sensitive or incomplete answers, a concurrent profile change during preflight, revocation while generating and local fallback. Run `cargo test --locked -p mnemos-providers --lib --bins --test consent` without sockets. The full suite below also checks real loopback HTTP, including redirects, timeouts and proxy settings.
+
 ```sh
 cargo test --locked -p mnemos-providers
 cargo clippy --locked -p mnemos-providers --all-targets -- -D warnings
