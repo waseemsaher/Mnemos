@@ -1,6 +1,7 @@
 # Known limits
 
 - This is an alpha without an independent audit, a recovery backdoor, signed system installers or an automatic updater. The optional MCP keyring feature stores a full passphrase and trusts the same OS login. It has no live keyring certification. Protect the device, user directory and clipboard.
+- The first unlock of a pre-6 vault can take longer while Mnemos checks previously shareable text. Close old programs first. Earlier versions cannot reopen an upgraded vault. Preserve a pre-upgrade snapshot. Existing plaintext files and failed export fragments require separate handling.
 - Owners can read all projects in an unlocked vault. Integrations check project, record, category and expiry rules. A configured label cannot authenticate other software running as the owner. There is no general organization policy engine or guaranteed provider retention control.
 - The desktop has been exercised on Linux with isolated Sway/Wayland. Real Hyprland, Windows and macOS GUI behavior, system tray support, every keyboard layout and full assistive technology coverage remain open. Idle lock hides data and blocks new operations. Previously authorized work can finish.
 - The [browser popup](extension/README.md) operates on the default vault. It does not automatically capture conversations, detect an account, inject prompts or synchronize websites. Browser registration and store packaging need separate platform validation.

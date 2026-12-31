@@ -53,3 +53,13 @@ A single ASCII term of at least three characters can use exact FTS5 matching onc
 ## 013 · Linux archives and recovery
 
 The archive builder reads a committed Git revision, pins both Rust and npm dependency graphs, and packages the default desktop separately from the optional local AI client. Offline guides and notices travel with the archive. Verification compares the full inventory, resolves shared libraries and exercises the compiled tools in a disposable home. Installation and real desktop interaction have separate checks to keep their requirements explicit.
+
+## 014 · Privacy rules for old and new records
+
+A new detector alone cannot update existing FTS5 membership or remove an older file from portable exports. [Schema 6](../crates/core/src/migrations/006_privacy.rs) runs under the same write transaction as the version change. It examines one record at a time. Newly protected attachment hashes cover all aliases across projects. Only an encrypted original and, when needed for linked memories, a message-free source reference remain. A failed upgrade rolls back both data and version. The cost of this one-time scan depends on the amount of previously shareable text.
+
+A shared set of [fictional test strings](../tests/fixtures/assignment-patterns.json) exercises the Rust and TypeScript detectors. The core checks unshortened text before preparing excerpts and checks again before an owner removes sensitivity. Identical portable claims require fresh review because destination permissions cannot be inferred from a content match.
+
+## 015 · Idle lock during browser I/O
+
+The native process hands one request and response at a time between its I/O thread and vault owner. Neither a partially delivered request nor a browser blocked on its output pipe can keep the vault thread waiting indefinitely. An authorized database operation can still finish. The popup also clears its draft on its own timer.

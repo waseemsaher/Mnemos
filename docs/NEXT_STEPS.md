@@ -1,10 +1,10 @@
 # Continuation checklist
 
-## Before publishing the Linux preview
+## For each Linux preview
 
 Check out the intended source revision, inspect [the verification record](PROJECT_STATE.md) and keep release data synthetic. Run the entire locked Rust suite with loopback available, rerun both npm audits and the native browser tests, and repeat the offline trace with tracing permitted. Confirm that the full Chromium and Firefox workflows pass with the matching popup and host.
 
-Run the [archive verifier with installation](installation/linux.md#build-and-check-a-local-package) in an isolated regular account. Exercise the exact unpacked and installed builds on WebKitGTK, including clipboard revocation, Arabic input, the backup picker and a fresh restore. Run the [MCP SDK check](mcp/README.md#verification) and portable round trip on the packaged binaries. Keep unverified platforms out of the published artifacts.
+Run `scripts/linux/isolated-check.sh "$package" --extended` using the [archive verifier with installation](installation/linux.md#build-and-check-a-local-package) in an isolated regular account. Run `python3 -I -B scripts/check-recovery.py "$package/bin/mnemos"` on Linux with synthetic test fixtures. Exercise the exact unpacked and installed builds on WebKitGTK, including clipboard revocation, Arabic input, the backup picker and a fresh restore. Run the [MCP SDK check](mcp/README.md#verification) and portable round trip on the packaged binaries. Keep unverified platforms out of the published artifacts.
 
 ## Ongoing validation
 

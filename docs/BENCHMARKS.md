@@ -1,5 +1,32 @@
 # Performance measurements
 
+## Schema 6 with the revised privacy checks
+
+The [raw results for the core in 8a15b5e](benchmarks/linux-8a15b5e.jsonl) include CPU time, input size and p50, p95 and p99 for each repeated query. This December 31, 2026 run used an AMD Ryzen 5 5625U with 12 logical CPUs, 15,324 MiB of RAM, the performance governor, x86-64 Omarchy Linux 7.3.6-17-omarchy, Rust 1.101.0 and the locked release build. Each synthetic process had a 512 MiB address-space limit. The benchmark creates a fresh encrypted database at each size. It excludes migration of an existing vault, rendering and model inference. Other development processes shared the host. Power settings differed from the earlier run, so timing differences cannot be attributed to code alone.
+
+| Messages | Import s | Unlock ms | First query ms | Peak RSS MiB | Vault MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.009 | 92.441 | 1.062 | 13.92 | 0.37 |
+| 10,000 | 0.064 | 88.237 | 0.680 | 16.89 | 2.17 |
+| 100,000 | 0.689 | 86.288 | 0.910 | 23.95 | 21.09 |
+| 1,000,000 | 8.463 | 88.584 | 2.584 | 23.77 | 210.93 |
+
+Times below are milliseconds at the 95th percentile of 100 warm operations per column. The sector term occurs in one out of every thousand messages. The common term occurs in every message. The client is a permission-limited core caller with a smaller result window. A rare query or a broad prefix with many different matches can behave differently.
+
+| Messages | Unique | Sector | Common | Client common | Recent context |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.279 | 0.228 | 1.321 | 2.021 | 0.334 |
+| 10,000 | 0.334 | 0.427 | 2.545 | 2.247 | 0.369 |
+| 100,000 | 0.412 | 1.330 | 4.444 | 2.243 | 0.806 |
+| 1,000,000 | 0.410 | 24.251 | 24.829 | 3.281 | 4.276 |
+
+Run the following commands from a checkout of the measured revision on Linux. The process limit does not establish performance on physical 4 GB hardware.
+
+```sh
+cargo build --release --locked -p mnemos-core --example measure
+(ulimit -v 524288 && python3 scripts/benchmark.py)
+```
+
 ## Schema 5 and broad terms
 
 Revision [7216411](benchmarks/linux-7216411.jsonl) ran the release benchmark on the same Ryzen 5 5625U Linux host under a 512 MiB address-space limit. The machine reported the powersave governor. Each cell for search and context is the 95th percentile of 100 warm operations in milliseconds. The JSONL link contains CPU times, sizes and all percentiles. The earlier [schema 5 baseline at c293b5e](benchmarks/linux-c293b5e.jsonl) used the same commands. Other activity including a renderer test overlapped portions of the small runs. No clock frequency was fixed or filesystem cache cleared.

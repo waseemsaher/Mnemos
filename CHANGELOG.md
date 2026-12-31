@@ -2,7 +2,12 @@
 
 Versions follow SemVer. Pre-release builds are for evaluation. Keep original data and test a fresh restore.
 
-## 0.2.0-alpha.1 · In development
+## 0.2.0-alpha.1 · Linux preview
+
+- Schema 6 rechecks existing shareable records and removes newly protected file text from search. Close all older clients and make a verified encrypted snapshot with the previous version first.
+- Added checks for common credential export paths, quoted assignments, environment variables and escaped JSON fields. Previously marked sensitive records stay private. Edited text still needs manual review.
+- Kept a blocked browser output pipe from holding the vault open past its idle deadline. Identical portable memory imports also require review before sharing.
+- Tested six interrupted Linux write operations, automatic rollback and safe retries using disposable data.
 
 - Added [per-chat handoffs](docs/CONTEXT.md) on the desktop and CLI. A fresh preview includes earlier excerpts unless the owner confirms both an unchanged paste and continued retention in that chat.
 - Added [timestamped text import](docs/importers/README.md#resume-from-a-timestamped-text-copy). Speaker changes and times survive import. These chats start sensitive and owner-searchable.

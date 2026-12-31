@@ -12,7 +12,7 @@ Keep a searchable, encrypted copy of your AI conversations and project files on 
 
 > **0.2.0-alpha.1 · Development preview**
 >
-> These instructions describe the current source. [Published releases](https://github.com/waseemsaher/Mnemos/releases) have their own versioned instructions. Keep an encrypted backup before opening an older vault. Newer clients migrate it in place, and older clients refuse newer schemas. Use fictional data while evaluating Mnemos. There has been no independent security audit.
+> These instructions describe the current source. [Published releases](https://github.com/waseemsaher/Mnemos/releases) have their own versioned instructions. Close all earlier clients and keep an encrypted backup before opening an older vault. [Schema 6](PRIVACY.md#upgrading-an-older-vault) checks previously shareable records on first unlock. Newer clients migrate it in place, and older clients refuse newer schemas. Use fictional data while evaluating Mnemos. There has been no independent security audit.
 
 [![Mnemos running on Linux with a fictional trail project, its conversations and an encrypted backup](docs/desktop/overview.png)](docs/desktop/README.md)
 
@@ -187,7 +187,7 @@ flowchart LR
 
 ## Performance
 
-On one Linux test system with one million fictional messages, warm queries in the unlocked vault took 0.86 ms for a unique term, 39.73 ms for a term matching 0.1% of messages and 48.08 ms for a single term matching every message at the 95th percentile. The benchmark process peaked at 23.76 MiB RSS. [See the exact revision, workload, percentiles and memory measurements](docs/BENCHMARKS.md). The [desktop startup measurement](docs/benchmarks/desktop.md) includes the separate webview processes. Device performance and data distribution vary.
+On one Linux test system with one million fictional messages, warm queries in the unlocked vault took 0.41 ms for a unique term, 24.25 ms for a term matching 0.1% of messages and 24.83 ms for a single term matching every message at the 95th percentile. The benchmark process peaked at 23.77 MiB RSS. [See the exact revision, workload, percentiles and memory measurements](docs/BENCHMARKS.md). The [desktop startup measurement](docs/benchmarks/desktop.md) includes the separate webview processes. Device performance and data distribution vary.
 
 ## Development
 
