@@ -4,6 +4,8 @@ For private disaster recovery, use the CLI's `backup` and `restore` commands. Th
 
 **Portable ZIPs and split volumes are plaintext.** Full and lightweight packages include sensitive transcripts, current memory records, retained revisions, project labels and original file metadata. Keep the archive and all parts private. Inspect every document before sharing it. Neither a SHA-256 checksum nor a successful import establishes trust in its author.
 
+**Interrupted operations.** Save exports in a private directory. A crash can leave private temporary files or partial split volumes there. Plaintext exports can leave readable fragments. Never upload a failed export directory. Keep the original vault and any known good backup. Retry to a fresh location, verify the result and remove only failed copies you can identify. Leave vault journals alone so SQLite can recover the next time you open the vault.
+
 ## Choose an export
 
 | Export | Includes | Leaves out |
@@ -91,6 +93,10 @@ Start with `Mnemos-Backup/START-HERE.md` and `All-Context.md`. The English resto
 cargo test --locked -p mnemos-core --test portable
 cargo build --locked -p mnemos-cli
 python3 docs/portable/roundtrip.py target/debug/mnemos
+# Linux only, forced process termination in disposable test directories
+python3 -I -B scripts/check-recovery.py target/debug/mnemos
 ```
 
 The CLI check creates disposable vaults, uses synthetic documents, independently verifies ZIP contents with the Python standard library, and tests all export modes, reassembly and restoration. It requires no provider, network access or API keys after the build.
+
+On Linux, the second check imposes a file size limit on each selected child. It interrupts snapshot creation, restore, portable export, splitting, reassembly and import. It verifies the existing project and search index after rollback, tests retries and checks for incomplete destinations. This exercises abrupt process exit. It cannot simulate power loss or a faulty storage device.

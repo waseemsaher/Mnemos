@@ -26,7 +26,7 @@ Mnemos reads the imports you select and stores them in a vault on the local file
 | Optional MCP keyring entry | Linux Secret Service with visible lookup attributes | Remove the entry explicitly, preferably before moving or deleting the vault |
 | Desktop preferences | Local app configuration, separate from transcripts | Remove the app preferences in the OS configuration directory |
 | Backups | Destinations selected by the user | Manage each copy separately |
-| Transcript JSON, portable ZIPs, split parts and extracted files | Explicit plaintext destinations | Remove separately, including synchronized copies |
+| Transcript JSON, portable ZIPs, split parts and extracted files | Explicit plaintext destinations | Remove separately, including synchronized copies and partial or temporary plaintext files after interruptions |
 | Clipboard contents | Operating system and any clipboard managers | Review and clear using OS controls |
 
 Deleting from the active vault removes managed index entries. It cannot guarantee physical erasure, remove copies from backup media or alter a third party's records. Importing a backup can reintroduce previously deleted information. File names, sizes and filesystem timestamps can be visible outside the encrypted contents. Keep vaults, exports and source files out of shared or cloud-synced folders unless you explicitly intend to share them.

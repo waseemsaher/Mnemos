@@ -34,6 +34,7 @@ jobs:
           scripts/linux/test.sh
           cargo +stable build --locked -p mnemos-cli
           scripts/check-offline.sh
+          python3 -I -B scripts/check-recovery.py target/debug/mnemos
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
