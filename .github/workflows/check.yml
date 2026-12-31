@@ -30,7 +30,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y strace
+          sudo apt-get install -y strace shellcheck desktop-file-utils
+          scripts/linux/test.sh
           cargo +stable build --locked -p mnemos-cli
           scripts/check-offline.sh
   audit:

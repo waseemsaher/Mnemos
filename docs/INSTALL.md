@@ -11,6 +11,10 @@ Build from a trusted revision of [waseemsaher/Mnemos](https://github.com/waseems
 
 These are source-build instructions. CI validation of command-line behavior on hosted runners does not certify a native installer or a GUI. User-level runtime needs no administrator privileges. Use a local directory writable only by your user. On Unix a vault readable by group or others is refused. Windows users should restrict directory ACLs. Protect your login and device.
 
+## Linux release package
+
+The [user-level installation guide](installation/linux.md) describes checksum verification, the optional application launcher and safe removal for the 0.2 Linux archive. Use the guide only with a matching archive from [published releases](https://github.com/waseemsaher/Mnemos/releases). The earlier 0.1 package is a portable CLI build with its own instructions.
+
 ## Desktop, browser and optional clients
 
 [Build the Linux desktop preview](desktop/README.md) with Node.js, npm and Tauri 2 prerequisites. The resulting executable uses the OS webview. The [extension guide](extension/README.md) covers Linux registration and removal. Match the popup and native host versions. Choose the optional [MCP server](mcp/README.md) or [Ollama client](providers/README.md) only for an integration you intend to use. Neither is started by the CLI.
