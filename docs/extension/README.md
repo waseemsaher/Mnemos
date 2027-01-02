@@ -8,6 +8,14 @@ The popup preserves manual capture, search and reviewed copying. Version 0.3 add
 
 Both images show the built Chromium popup page with a fictional encrypted vault. See the [English search view](search.png) for the same result. Package `0.3.0-alpha.1` uses numeric manifest version `0.3.0` in both browsers and exposes the full prerelease label in Chromium’s `version_name`.
 
+## Automatic memory setup
+
+Open **Automatic memory** in the popup. The setup page has its own English and Arabic switch and remembers the language locally. The vault and connections appear beside the website settings on larger screens. Open WebUI port controls appear only for local sites.
+
+When the selected vault is already unlocked in the background service, **Continue with recent projects** lists up to three projects available in the session. Choose **Unlock another vault or show all projects** for the full list or to change files. The popup’s manual unlock uses the default vault. Use the setup page for custom files.
+
+Selecting a different site clears the shared-account checkbox. Inspect the site again and verify the destination before saving. Review mode lets you inspect the proposed memory before attaching it. See [account scope and consent](../automation/README.md) before enabling any sharing.
+
 ## Build and install on Linux
 
 Use a trusted checkout in a directory only you can modify. Start at the repository root with the [core prerequisites](../../README.md), Node.js 22 or newer, and npm. The installed extension needs neither Node.js nor an open desktop window.

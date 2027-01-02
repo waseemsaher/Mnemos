@@ -209,3 +209,11 @@ label.check input { flex-shrink: 0; }
   .row > label { flex-basis: 125px; }
   #connection { text-align: end; }
 }
+
+body:has(#workspace) main { padding-block:18px; }
+main > a { display:flex; align-items:center; gap:10px; padding:12px 14px; background:var(--highlight); color:var(--accent); text-decoration:none; border-radius:12px; font-weight:650; margin-bottom:18px; }
+main > a:hover { box-shadow:inset 0 0 0 1px var(--accent); }
+main > a span:last-child { margin-inline-start:auto; font-size:18px; }
+#unlock input, #unlock select, #workspace select { background:var(--panel); padding:10px 12px; }
+#unlock button, #workspace button[type=submit] { border-radius:10px; padding-block:11px; }
+#connection.connected { background:color-mix(in srgb,var(--good) 10%,transparent); padding:4px 8px; border-radius:16px; }

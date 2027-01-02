@@ -1,30 +1,236 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mnemos automation</title><link rel="stylesheet" href="popup.css"><script type="module" src="automation-setup.js"></script></head>
-<body><main>
-<h1>Mnemos automation / الذاكرة التلقائية</h1>
-<p>Enable one website and visible account at a time. The vault stays encrypted. No message is sent for you.<br>فعّل كل موقع وحساب ظاهر على حدة. تبقى الخزنة مشفرة ولن نرسل رسائل نيابة عنك.</p>
-<p id="status" role="status" aria-live="polite">Unlock to configure / افتح الخزنة للإعداد</p>
-<form id="unlock-form" autocomplete="off"><p>The vault is the encrypted local file holding your conversations and memories. Select the same file that is open in the desktop app.<br>الخزنة ملف محلي مشفر للمحادثات والذاكرة. اختر نفس الملف المفتوح في التطبيق.</p><label>Vault file / ملف الخزنة<input id="vault-path" type="text" placeholder="Default vault / الخزنة الافتراضية" maxlength="4096" spellcheck="false"></label><p>Leave blank for the default vault. For a desktop-created custom vault, enter its full absolute path. This does not move or copy your data.<br>اتركه فارغًا للخزنة الافتراضية، أو أدخل المسار الكامل لخزنتك المخصصة. لن تُنقل بياناتك.</p><label>Vault passphrase / عبارة المرور<input id="secret" type="password" autocomplete="off" required maxlength="1024"></label><button>Unlock background session / فتح الجلسة الخلفية</button></form>
-<section id="settings" hidden>
-<p id="service-health" role="status"></p><p id="active-vault"></p>
-<button id="lock" type="button">Lock / قفل</button>
-<h2>Connect a website / ربط موقع</h2>
-<label>Website / الموقع<select id="origin"><option>https://chatgpt.com</option><option>https://claude.ai</option><option>https://gemini.google.com</option><option>https://chat.deepseek.com</option><option>http://localhost:3000</option><option>http://127.0.0.1:3000</option></select></label>
-<label>Open WebUI local port / المنفذ المحلي<input id="port" type="number" min="1" max="65535" value="3000"></label>
-<p>Keep the site's account email visible in its account menu during detection and capture. Capture pauses if it cannot verify the account. Provider layouts are experimental.<br>أبقِ بريد الحساب ظاهرًا في قائمة الحساب. تتوقف المزامنة عند تعذّر تحديد الحساب. تخطيطات المواقع تجريبية.</p>
-<label><input id="share-profile" type="checkbox"> Share one memory scope across ALL accounts on this website in this browser profile / مشاركة الذاكرة بين كل حسابات هذا الموقع في ملف المتصفح</label><p>This optional mode works without a visible email. It deliberately removes account separation for the selected website. Leave unchecked to keep accounts separate.<br>هذا وضع اختياري لا يحتاج بريدًا ظاهرًا. يشارك الذاكرة عمدًا بين حسابات الموقع المحدد. اتركه دون تحديد لفصل الحسابات.</p><button id="inspect" type="button">Allow website and detect account / السماح وتحديد الحساب</button>
-<form id="configure" hidden>
-<p id="identity"></p>
-<label>Project / المشروع<select id="project"></select></label>
-<label>Mode / الوضع<select id="mode"><option value="review">Review / مراجعة</option><option value="automatic">Automatic / تلقائي</option><option value="manual">Manual / يدوي</option></select></label>
-<label><input id="capture" type="checkbox" checked> Capture visible conversations / حفظ المحادثات الظاهرة</label>
-<label><input id="extract" type="checkbox" checked> Extract supported user statements locally / استخلاص إفادات المستخدم محليًا</label>
-<label><input id="self" type="checkbox"> Allow this account's non-sensitive memories in its future conversations / السماح بذاكرة الحساب غير الحساسة</label>
-<label><input id="manual-source" type="checkbox"> Include reviewed, non-sensitive manual records from this project / تضمين السجلات اليدوية غير الحساسة بالمشروع</label>
-<label>Additional source accounts in this project / حسابات مصدر إضافية بالمشروع<select id="sources" multiple></select></label>
-<p>Automatic mode attaches permitted context to the visible composer after you pause typing. Inspect or remove it in the page panel. It never clicks Send.<br>يُرفق الوضع التلقائي السياق المسموح في المحرر بعد توقف الكتابة. يمكنك مراجعته أو إزالته.</p>
-<button>Save consent / حفظ الموافقة</button>
-</form>
-<h2>Configured accounts / الحسابات المهيأة</h2><ol id="grants"></ol>
-<p>To import older history, use the desktop Import action with your provider's supported export.<br>لاستيراد السجل السابق استخدم ملف التصدير المدعوم من خلال تطبيق سطح المكتب.</p>
-</section></main></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mnemos automation</title>
+    <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="automation.css" />
+    <script type="module" src="automation-setup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icon-48.png" alt="" width="34" height="34" /><strong
+        >Mnemos</strong
+      >
+      <button id="language" class="quiet">العربية</button>
+    </header>
+    <main>
+      <h1 data-ar="الذاكرة التلقائية">Automatic memory</h1>
+      <p
+        class="lead"
+        data-ar="اختر ما يحفظه كل موقع وما يمكنه استخدامه في محادثاتك القادمة."
+      >
+        Choose what each website can save and reuse in future chats.
+      </p>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div class="layout">
+        <aside>
+          <section class="card">
+            <div class="heading">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="10" width="16" height="11" rx="3" />
+                <path d="M7 10V7a5 5 0 0110 0v3m-5 4v3" />
+              </svg>
+              <h2 data-ar="الخزنة المحلية">Local vault</h2>
+            </div>
+            <p data-ar="تحفظ الخزنة محادثاتك في ملف مشفّر على هذا الجهاز.">
+              Your vault stores conversations in an encrypted file on this
+              device.
+            </p>
+            <div id="session" hidden>
+              <div id="active-vault" dir="auto"></div>
+              <p id="service-health"></p>
+              <button id="lock" class="quiet" data-ar="قفل الخزنة">
+                Lock vault
+              </button>
+            </div>
+            <div id="privacy">
+              <h3 data-ar="خصوصيتك">Your privacy</h3>
+              <p
+                data-ar="تظل الحسابات منفصلة ما لم تسمح بمشاركتها. أنت وحدك من يرسل الرسائل."
+              >
+                Accounts stay separate unless you allow sharing. Only you can
+                send a message.
+              </p>
+            </div>
+          </section>
+          <section class="card" id="accounts" hidden>
+            <h2 data-ar="الحسابات المتصلة">Connections</h2>
+            <ol id="grants"></ol>
+            <p id="empty" data-ar="لم تربط أي حساب بعد.">
+              No accounts connected yet.
+            </p>
+          </section>
+        </aside>
+        <div>
+          <button
+            type="button"
+            id="resume"
+            hidden
+            data-ar="متابعة الجلسة المفتوحة بالمشاريع الأخيرة"
+          >
+            Continue with recent projects
+          </button>
+          <button
+            id="switch"
+            type="button"
+            class="quiet"
+            hidden
+            data-ar="فتح خزنة أخرى أو عرض جميع المشاريع"
+          >
+            Unlock another vault or show all projects
+          </button>
+          <form id="unlock-form" class="card" autocomplete="off">
+            <h2 data-ar="فتح الخزنة">Unlock your vault</h2>
+            <label
+              ><span data-ar="ملف الخزنة">Vault file</span
+              ><input
+                id="vault-path"
+                dir="ltr"
+                placeholder="Default vault"
+                maxlength="4096"
+                spellcheck="false"
+            /></label>
+            <p
+              data-ar="اترك الحقل فارغًا للخزنة الافتراضية أو أدخل المسار الكامل للملف المفتوح في تطبيق سطح المكتب."
+            >
+              Leave blank for the default vault or enter the full path of the
+              file open in the desktop app.
+            </p>
+            <label
+              ><span data-ar="عبارة مرور الخزنة">Vault passphrase</span
+              ><input
+                id="secret"
+                type="password"
+                autocomplete="off"
+                required
+                maxlength="1024"
+            /></label>
+            <button data-ar="فتح الخزنة">Unlock vault</button>
+          </form>
+          <section id="settings" hidden>
+            <div class="card">
+              <div class="heading">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <ellipse cx="12" cy="12" rx="4" ry="9" />
+                  <path d="M3 12h18" />
+                </svg>
+                <h2 data-ar="ربط موقع">Connect a website</h2>
+              </div>
+              <div class="pair">
+                <label
+                  ><span data-ar="الموقع">Website</span
+                  ><select id="origin">
+                    <option value="https://chatgpt.com">ChatGPT</option>
+                    <option value="https://claude.ai">Claude</option>
+                    <option value="https://gemini.google.com">
+                      Google Gemini
+                    </option>
+                    <option value="https://chat.deepseek.com">DeepSeek</option>
+                    <option value="http://localhost:3000">
+                      Open WebUI · localhost
+                    </option>
+                    <option value="http://127.0.0.1:3000">
+                      Open WebUI · 127.0.0.1
+                    </option>
+                  </select></label
+                >
+                <label id="local-port" hidden
+                  ><span data-ar="المنفذ المحلي">Local port</span
+                  ><input
+                    id="port"
+                    type="number"
+                    min="1"
+                    max="65535"
+                    value="3000"
+                /></label>
+              </div>
+              <p
+                data-ar="افتح الموقع في علامة تبويب أخرى وأظهر بريد الحساب. يتوقف الحفظ إذا تعذر تحديد الحساب."
+              >
+                Open the site in another tab with your account email visible.
+                Capture pauses when Mnemos can’t identify the account.
+              </p>
+              <div class="scope">
+                <label class="check"
+                  ><input id="share-profile" type="checkbox" /><span
+                    data-ar="مشاركة الذاكرة بين كل حسابات هذا الموقع"
+                    >Share memory across all accounts on this site</span
+                  ></label
+                >
+                <p
+                  data-ar="يتيح هذا الخيار لكل حساب في ملف المتصفح هذا استخدام ذاكرة الحسابات الأخرى حتى عند إخفاء البريد."
+                >
+                  This lets every account on this site in this browser profile
+                  use the same memory, even when the email is hidden.
+                </p>
+              </div>
+              <button
+                id="inspect"
+                type="button"
+                data-ar="السماح للموقع والتحقق من الحساب"
+              >
+                Allow site &amp; check account
+              </button>
+            </div>
+            <form id="configure" hidden class="card">
+              <h2 data-ar="إعدادات الذاكرة">Memory settings</h2>
+              <p id="identity" dir="auto"></p>
+              <div class="pair">
+                <label
+                  ><span data-ar="المشروع">Project</span
+                  ><select required id="project"></select
+                ></label>
+                <label
+                  ><span data-ar="الوضع">Mode</span
+                  ><select id="mode">
+                    <option value="review" data-ar="مراجعة">Review</option>
+                    <option value="automatic" data-ar="تلقائي">
+                      Automatic
+                    </option>
+                    <option value="manual" data-ar="يدوي">Manual</option>
+                  </select></label
+                >
+              </div>
+              <p id="mode-hint"></p>
+              <label class="check"
+                ><input id="capture" type="checkbox" checked /><span
+                  data-ar="حفظ المحادثات الظاهرة"
+                  >Save visible conversations</span
+                ></label
+              >
+              <label class="check"
+                ><input id="extract" type="checkbox" checked /><span
+                  data-ar="استخلاص الذكريات محليًا من رسائلي"
+                  >Extract memories locally from my messages</span
+                ></label
+              >
+              <label class="check"
+                ><input id="self" type="checkbox" /><span
+                  data-ar="استخدام الذكريات غير الحساسة لهذا الحساب في المحادثات القادمة"
+                  >Reuse this account’s non-sensitive memories in future
+                  chats</span
+                ></label
+              >
+              <label class="check"
+                ><input id="manual-source" type="checkbox" /><span
+                  data-ar="تضمين السجلات اليدوية المراجعة وغير الحساسة من المشروع"
+                  >Include reviewed, non-sensitive manual records from this
+                  project</span
+                ></label
+              >
+              <label id="extra"
+                ><span data-ar="حسابات إضافية كمصادر للذاكرة"
+                  >Additional source accounts</span
+                ><select id="sources" multiple size="3"></select
+              ></label>
+              <button data-ar="حفظ الأذونات">Save permissions</button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

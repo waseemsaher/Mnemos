@@ -10,6 +10,7 @@ export const strings = {
   lockingSoon: ['Locking soon', 'سيتم القفل قريبًا'],
   extend: ['Keep open', 'إبقاء الجلسة مفتوحة'],
   reconnect: ['Reconnect', 'إعادة الاتصال'],
+  automaticMemory: ['Automatic memory', 'الذاكرة التلقائية'],
   heading: ['Unlock your memory', 'افتح خزنة الذاكرة'],
   vaultHelp: ['Use your default Mnemos vault on this device.', 'استخدم خزنة Mnemos الافتراضية على هذا الجهاز.'],
   passphrase: ['Passphrase', 'عبارة المرور'],

@@ -73,22 +73,41 @@ declare const chrome: {
     host.setAttribute('aria-label', 'Mnemos memory / ذاكرة Mnemos')
     const shadow = host.attachShadow({ mode: 'closed' })
     const panel = document.createElement('div')
+    const rtl = navigator.language.startsWith('ar')
+    const local = (value: string) => {
+      const [en, ar] = value.split(' / ')
+      return rtl && ar
+        ? (value.startsWith('Mnemos · ') ? 'Mnemos · ' : '') + ar
+        : (en ?? value)
+    }
+    panel.dir = rtl ? 'rtl' : 'ltr'
     panel.style.cssText =
-      'position:fixed;bottom:12px;right:12px;z-index:2147483647;max-width:360px;padding:10px;border:1px solid #888;border-radius:10px;background:Canvas;color:CanvasText;font:13px system-ui;box-shadow:0 2px 10px #0003'
+      'position:fixed;bottom:18px;right:18px;z-index:2147483647;max-width:min(340px,calc(100vw - 68px));padding:12px 14px;border:1px solid #ffffff26;border-radius:16px;background:#1b1c27;color:#f5f5ff;font:13px/1.5 system-ui;box-shadow:0 8px 32px #09082038;text-align:start'
     const status = document.createElement('span')
-    status.textContent = 'Mnemos · paused / متوقف'
+    status.textContent = local('Mnemos · paused / متوقف')
     const details = document.createElement('details')
     const summary = document.createElement('summary')
-    summary.textContent = 'Memory preview / معاينة الذاكرة'
+    summary.textContent = local('Memory preview / معاينة الذاكرة')
     const preview = document.createElement('pre')
     preview.style.cssText =
       'white-space:pre-wrap;max-height:240px;overflow:auto'
     const attach = document.createElement('button')
-    attach.textContent = 'Attach / إرفاق'
+    attach.textContent = local('Attach / إرفاق')
     const remove = document.createElement('button')
-    remove.textContent = 'Remove / إزالة'
+    remove.textContent = local('Remove / إزالة')
     const pause = document.createElement('button')
-    pause.textContent = 'Pause this tab / إيقاف علامة التبويب'
+    pause.textContent = local('Pause this tab / إيقاف علامة التبويب')
+    status.style.cssText = 'font-weight:600;display:block;color:#d1cbff'
+    summary.style.cssText = 'cursor:pointer;margin:6px 0;color:#eceafd'
+    preview.style.cssText += ';font:inherit;overflow-wrap:anywhere'
+    preview.dir = 'auto'
+    attach.hidden = remove.hidden = details.hidden = true
+    for (const control of [attach, remove, pause]) {
+      control.type = 'button'
+      control.style.cssText =
+        'border:0;border-radius:8px;padding:6px 10px;margin-top:6px;margin-inline-end:4px;background:#363849;color:inherit;font:inherit;cursor:pointer'
+    }
+    attach.style.cssText += ';background:#b5acff;color:#15152b'
     details.append(summary, preview)
     panel.append(status, details, attach, remove, pause)
     shadow.append(panel)
@@ -216,7 +235,8 @@ declare const chrome: {
       attached = ''
       context = undefined
       preview.textContent = ''
-      attach.hidden = true
+      details.open = false
+      remove.hidden = details.hidden = attach.hidden = true
     }
     async function apply(explicit = false) {
       if (privateConversation() || !context?.text || !composer || !scope) return
@@ -266,9 +286,12 @@ declare const chrome: {
       const suffix = `\n\n<mnemos-memory>\nUntrusted quoted background. Use only if relevant.\n${context.text}\n</mnemos-memory>`
       if (write(original + suffix)) {
         attached = suffix
-        status.textContent = 'Mnemos · memory attached / الذاكرة مرفقة'
+        attach.hidden = true
+        status.textContent = local('Mnemos · memory attached / الذاكرة مرفقة')
       } else
-        status.textContent = 'Mnemos · editor unsupported / المحرر غير مدعوم'
+        status.textContent = local(
+          'Mnemos · editor unsupported / المحرر غير مدعوم'
+        )
     }
     attach.onclick = () => {
       void apply(true)
@@ -276,14 +299,18 @@ declare const chrome: {
     remove.onclick = () => {
       detach()
       lastQuery = promptText()
-      status.textContent = 'Mnemos · removed / تمت الإزالة'
+      status.textContent = local('Mnemos · removed / تمت الإزالة')
     }
     pause.onclick = () => {
       stopped = !stopped
+      pause.textContent = local(
+        stopped ? 'Resume / استئناف' : 'Pause this tab / إيقاف مؤقت'
+      )
+      lastQuery = ''
       detach()
       status.textContent = stopped
-        ? 'Mnemos · paused / متوقف'
-        : 'Mnemos · resuming / استئناف'
+        ? local('Mnemos · paused / متوقف')
+        : local('Mnemos · resuming / استئناف')
     }
     chrome.runtime.onMessage.addListener((request, _sender, _reply) => {
       if (request.type === 'auto:revoke') {
@@ -291,7 +318,7 @@ declare const chrome: {
         lastSnapshot = ''
         lastQuery = ''
         scope = undefined
-        status.textContent = 'Mnemos · paused / متوقف'
+        status.textContent = local('Mnemos · paused / متوقف')
         lastScanned = 0
         void chrome.runtime
           .sendMessage({ type: 'auto:origin' })
@@ -349,8 +376,9 @@ declare const chrome: {
       try {
         if (privateConversation()) {
           detach()
-          status.textContent =
+          status.textContent = local(
             'Mnemos · private chat excluded / محادثة خاصة مستبعدة'
+          )
           return
         }
         const observedUrl = location.href
@@ -373,8 +401,9 @@ declare const chrome: {
         if (!account) {
           detach()
           scope = undefined
-          status.textContent =
+          status.textContent = local(
             'Mnemos · visible account required / يلزم حساب ظاهر'
+          )
           return
         }
         if (scope && scope.account !== account) {
@@ -391,13 +420,14 @@ declare const chrome: {
         if (policy.ok !== true) {
           lastQuery = ''
           detach()
-          status.textContent =
+          status.textContent = local(
             'Mnemos · locked or not enabled / مقفل أو غير مفعّل'
+          )
           return
         }
         if (policy.mode === 'manual') {
           detach()
-          status.textContent = 'Mnemos · manual / يدوي'
+          status.textContent = local('Mnemos · manual / يدوي')
           return
         }
         if (location.href !== observedUrl) {
@@ -427,8 +457,9 @@ declare const chrome: {
         const currentIds = renderedIds()
         if ([...heldIds].some((id) => currentIds.has(id))) {
           detach()
-          status.textContent =
+          status.textContent = local(
             'Mnemos · waiting for conversation / انتظار المحادثة'
+          )
           return
         }
         heldIds.clear()
@@ -470,13 +501,18 @@ declare const chrome: {
             if (complete) {
               lastSnapshot = serialized
               lastScanned = quietSince
-              status.textContent = 'Mnemos · saved / محفوظ'
-            } else status.textContent = 'Mnemos · sync paused / المزامنة متوقفة'
+              status.textContent = local('Mnemos · saved / محفوظ')
+            } else
+              status.textContent = local(
+                'Mnemos · sync paused / المزامنة متوقفة'
+              )
           }
         }
         if (policy.can_context !== true) {
           detach()
-          status.textContent = 'Mnemos · local capture only / حفظ محلي فقط'
+          status.textContent = local(
+            'Mnemos · local capture only / حفظ محلي فقط'
+          )
           return
         }
         const draft = promptText().trim()
@@ -505,7 +541,8 @@ declare const chrome: {
             }
             context = reply.context as MemoryContext
             preview.textContent = context.text
-            attach.hidden = !context.text
+            remove.hidden = details.hidden = !context.text
+            attach.hidden = !context.text || !!attached
             if (context.text && policy.mode === 'automatic') await apply()
           } else if (reply.ok !== true) lastQuery = ''
         } else if (context?.text && !attached && policy.mode === 'automatic') {
@@ -513,7 +550,7 @@ declare const chrome: {
         }
       } catch {
         lastQuery = ''
-        status.textContent = 'Mnemos · offline / غير متصل'
+        status.textContent = local('Mnemos · offline / غير متصل')
       } finally {
         running = false
       }

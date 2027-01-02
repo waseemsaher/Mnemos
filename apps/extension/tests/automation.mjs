@@ -345,8 +345,19 @@ try {
     async () => (await setup.inputValue('#vault-path')) === customVault,
     'selected vault not restored'
   )
-  await setup.fill('#secret', passphrase)
-  await setup.locator('#unlock-form button').click()
+  await setup.locator('#resume').waitFor({ state: 'visible' })
+  assert.ok(await setup.locator('#unlock-form').isHidden())
+  await setup.click('#resume')
+  await setup.click('#language')
+  assert.equal(await setup.locator('html').getAttribute('dir'), 'rtl')
+  await setup.setViewportSize({ width: 360, height: 750 })
+  assert.ok(
+    await setup.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    )
+  )
+  await setup.click('#language')
+  await setup.setViewportSize({ width: 1280, height: 800 })
   await setup.locator('#settings').waitFor({ state: 'visible' })
   await setup
     .locator('#grants li')
@@ -433,17 +444,21 @@ try {
   )
   // Switching the selected file also switches browser-side permissions.
   await setup.bringToFront()
+  await setup.click('#lock')
   await setup.fill('#vault-path', '')
   await setup.fill('#secret', passphrase)
   await setup.locator('#unlock-form button').click()
+  await setup.locator('#settings').waitFor({ state: 'visible' })
   await until(
     async () => (await setup.locator('#grants li').count()) === 0,
     'custom-vault browser settings leaked to default vault'
   )
   assert.equal((await defaultCli('stats')).messages, 0)
+  await setup.click('#lock')
   await setup.fill('#vault-path', customVault)
   await setup.fill('#secret', passphrase)
   await setup.locator('#unlock-form button').click()
+  await setup.locator('#settings').waitFor({ state: 'visible' })
   await until(
     async () =>
       (await setup

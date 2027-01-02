@@ -180,6 +180,21 @@ async function handle(
           service: await native().request({ op: 'hello' })
         }
       }
+      case 'setup:resume': {
+        const service = await native().request({ op: 'hello' })
+        const vault = (await chrome.storage.local.get('automationVault'))
+          .automationVault
+        if (
+          !service.service ||
+          service.locked ||
+          typeof vault !== 'string' ||
+          service.vault !== (vault ? vault.split('/').pop() : 'memory.vault')
+        )
+          throw Error('locked')
+        if (message.checkOnly === true) return { ok: true }
+        const projects = await native().request({ op: 'recent_projects' })
+        return { ok: true, service, projects, grants: await grants() }
+      }
       case 'setup:status':
         return {
           ok: true,
