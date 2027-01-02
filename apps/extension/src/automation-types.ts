@@ -1,6 +1,7 @@
 export type Scope = { origin: string; account: string }
 export type AutomationGrant = {
   scope: Scope
+  identity?: 'account' | 'shared_profile'
   project: number
   mode: 'manual' | 'review' | 'automatic'
   include_manual?: boolean

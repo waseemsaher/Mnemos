@@ -24,7 +24,7 @@ export const siteAdapters: SiteAdapter[] = [
     streaming: '[data-testid="stop-button"], [data-is-streaming="true"]',
     composer: '#prompt-textarea',
     account:
-      '[data-testid="accounts-profile-button"], [data-testid="account-email"]',
+      '[data-testid="accounts-profile-button"], button[aria-label="Open profile menu"], [data-testid="account-email"]',
     conversation: /^\/c\/([^/]+)/
   },
   {

@@ -16,3 +16,5 @@ Track acceptance work in [GitHub milestones](https://github.com/waseemsaher/Mnem
 | 1.0 | Stable supported installers and verified offline, safety, continuity and compatibility gates | Pending |
 
 Future work includes mobile companions and optional end-to-end encrypted synchronization. No mandatory cloud, paid API, GPU, model downloads or ambient context injection.
+
+The setup repair adds explicit custom-vault selection and an opt-in shared-account fallback. Separate-account identity, real provider validation and the broader automation roadmap remain open.

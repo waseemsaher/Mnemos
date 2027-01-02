@@ -35,6 +35,13 @@ declare const chrome: {
   const found = adapterFor(url)
   if (!found || window.top !== window) return
   const adapter = found
+  async function activeAccount(): Promise<string | undefined> {
+    const selected = await chrome.runtime.sendMessage({ type: 'auto:identity' })
+    if (selected.ok !== true) return undefined
+    if (typeof selected.account === 'string') return selected.account
+    const visible = accountIdentity(adapter)
+    return visible ? hashAccount(visible) : undefined
+  }
   let started = false
   async function start() {
     if (started) return
@@ -237,11 +244,11 @@ declare const chrome: {
         detach()
         return
       }
-      const visibleAccount = accountIdentity(adapter)
+      const visibleAccount = await activeAccount()
       if (
         privateConversation() ||
         !visibleAccount ||
-        (await hashAccount(visibleAccount)) !== requestedScope.account ||
+        visibleAccount !== requestedScope.account ||
         location.href !== requestedUrl ||
         (!explicit && requestedEdit !== lastDraftEdit)
       ) {
@@ -362,8 +369,7 @@ declare const chrome: {
           lastScanned = 0
           lastUrl = location.href
         }
-        const identity = accountIdentity(adapter)
-        const account = identity ? await hashAccount(identity) : undefined
+        const account = await activeAccount()
         if (!account) {
           detach()
           scope = undefined
@@ -408,11 +414,11 @@ declare const chrome: {
           }
           lastEpoch = policy.epoch
         }
-        const verifiedIdentity = accountIdentity(adapter)
+        const verifiedIdentity = await activeAccount()
         if (
           privateConversation() ||
           !verifiedIdentity ||
-          (await hashAccount(verifiedIdentity)) !== scope.account
+          verifiedIdentity !== scope.account
         ) {
           detach()
           return
@@ -487,11 +493,11 @@ declare const chrome: {
             budget: 500
           })
           if (reply.ok === true && promptText().trim() === draft) {
-            const identityNow = accountIdentity(adapter)
+            const identityNow = await activeAccount()
             if (
               privateConversation() ||
               !identityNow ||
-              (await hashAccount(identityNow)) !== scope.account ||
+              identityNow !== scope.account ||
               location.href !== observedUrl
             ) {
               detach()

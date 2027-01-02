@@ -32,3 +32,7 @@ The real service integration passed scheduled encrypted backup, fresh restoratio
 The installed Ollama 0.40.7 generated a fictional summary through Mnemos' preview and approval path using the existing namespaced Q4_K_M model. Generation took 10.03 seconds with a 2048-token context. Ollama reported a peak of 2,864,887,889 bytes in VRAM. The model unloaded afterward. `nvidia-smi` could not verify the GPU driver or identity. No model was downloaded. The existing model does not advertise embedding support.
 
 Aggregate measurements are in [automation-linux.json](../benchmarks/automation-linux.json). Raw test logs remain local development files and are not distributed. See the [automation guide](README.md#reproduce-the-checks) for reproducible commands and [known issues](../KNOWN_ISSUES.md) for unfinished work.
+
+## Selected-vault repair
+
+The later setup repair passed 133 root Rust tests and strict Clippy. A new real Chromium extension/service fixture uses a non-default encrypted vault while a separate default vault stays empty. It checks stored vault selection after browser restart, per-vault grant isolation, separately acknowledged shared-profile capture without a visible account email, automatic retrieval, missing-acknowledgment denial and immediate revocation. Current ChatGPT UI inspection explained the missing identity marker; it did not certify live automatic capture. No private conversation or screenshot was included in test fixtures or commits.

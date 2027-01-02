@@ -26,11 +26,18 @@ type Request =
   | { op: 'lock' }
   | { op: 'automation_configure'; grant: AutomationGrant }
   | { op: 'automation'; request: Record<string, unknown> }
-  | { op: 'unlock'; mode: Mode; passphrase: string }
+  | { op: 'unlock'; mode: Mode; passphrase: string; vault?: string }
   | { op: 'recent_projects' }
   | { op: 'project_info'; project: number }
   | { op: 'search'; project: number; query: string }
-  | { op: 'import'; project: number; title: string; source: Source; data: string; sensitive: boolean }
+  | {
+      op: 'import'
+      project: number
+      title: string
+      source: Source
+      data: string
+      sensitive: boolean
+    }
   | ContextRequest
 
 export type Hit = {
@@ -42,7 +49,16 @@ export type Hit = {
 }
 
 interface Results {
-  hello: { protocol: number; service?: boolean; locked?: boolean; uptime_seconds?: number; successful_backups?: number; failed_backups?: number }
+  hello: {
+    protocol: number
+    vault?: string | null
+    capabilities?: string[]
+    service?: boolean
+    locked?: boolean
+    uptime_seconds?: number
+    successful_backups?: number
+    failed_backups?: number
+  }
   lock: { locked: boolean }
   automation_configure: { id: number; enabled: boolean }
   automation: Record<string, unknown>
@@ -54,7 +70,12 @@ interface Results {
   context: {
     text: string
     estimated_tokens: number
-    sources: { title: string; source: string; conversation: number; message: number }[]
+    sources: {
+      title: string
+      source: string
+      conversation: number
+      message: number
+    }[]
   }
 }
 
@@ -78,7 +99,7 @@ export class Native {
 
   constructor(runtime: Runtime, onDisconnect: () => void) {
     this.port = runtime.connectNative(HOST)
-    this.port.onMessage.addListener(response => this.pending?.(response))
+    this.port.onMessage.addListener((response) => this.pending?.(response))
     this.port.onDisconnect.addListener(() => {
       // Chromium requires lastError to be read. Do not log browser paths or details.
       void runtime.lastError
@@ -95,7 +116,7 @@ export class Native {
     return new Promise((resolve, reject) => {
       if (this.closed || this.pending) return reject(new HostError('offline'))
       const timeout = setTimeout(() => this.close(), 15_000)
-      this.pending = response => {
+      this.pending = (response) => {
         clearTimeout(timeout)
         this.pending = undefined
         if (response?.ok === true) resolve(response.data as Results[T['op']])

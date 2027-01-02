@@ -4,6 +4,10 @@
 
 Validate real provider layouts and reliable account identity before broad compatibility claims. Extend beyond the conservative user-statement extractor and fixed project routing. Add persistent semantic indexing only with an explicitly selected embedding model. Complete inference scheduling, system tray support and platform-specific service transports. Preserve manual workflows, source grants, deletion tombstones and fresh consent after recovery. See [the automation guide](automation/README.md) for the working implementation and precise gaps.
 
+## Current setup repair
+
+Validate the selected-vault flow and the optional shared-profile warning with real users. Preserve separate-account mode as the default. Do not infer consent to cross-account sharing from a generic request to fix setup. Never copy an existing user vault into a build or replace it while updating extension binaries.
+
 ## For each Linux preview
 
 Check out the intended source revision, inspect [the verification record](PROJECT_STATE.md) and keep release data synthetic. Run the entire locked Rust suite with loopback available, rerun both npm audits and the native browser tests, and repeat the offline trace with tracing permitted. Confirm that the full Chromium and Firefox workflows pass with the matching popup and host.

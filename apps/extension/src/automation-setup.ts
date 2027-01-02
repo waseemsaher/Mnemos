@@ -26,15 +26,37 @@ const field = (id: string) => el<HTMLInputElement>(id)
 const select = (id: string) => el<HTMLSelectElement>(id)
 let current: Scope | undefined
 let configured: AutomationGrant[] = []
+const scopeLabel = (g: AutomationGrant) =>
+  g.identity === 'shared_profile'
+    ? 'ALL accounts in this browser profile / كل حسابات ملف المتصفح'
+    : g.scope.account.slice(0, 8)
+let vaultPathEdited = false
+field('vault-path').addEventListener('input', () => {
+  vaultPathEdited = true
+})
 const status = (text: string) => {
   el('status').textContent = text
 }
 async function send(value: unknown) {
   const response = await chrome.runtime.sendMessage(value)
-  if (response.ok !== true)
+  if (response.ok !== true) {
+    const messages: Record<string, string> = {
+      offline:
+        'Native bridge unavailable. Check browser registration. / جسر المتصفح غير متاح؛ تحقق من التسجيل.',
+      service_offline:
+        'Background service is not running. Start mnemos-service. / شغّل الخدمة الخلفية mnemos-service.',
+      upgrade_required:
+        'Restart the background service with the repaired build to select a custom vault. / أعد تشغيل الخدمة بالإصدار المصحح لاختيار خزنة مخصصة.',
+      unlock:
+        'Could not unlock the selected file. Check its absolute path and passphrase. No vault was created. / تحقق من المسار الكامل وعبارة المرور؛ لم تُنشأ خزنة جديدة.',
+      locked:
+        'Vault is locked. Unlock the background session above. / الخزنة مقفلة؛ افتح الجلسة أعلاه.'
+    }
     throw Error(
-      'Unlock the vault or check permissions / افتح الخزنة أو تحقق من الصلاحيات '
+      messages[String(response.error)] ??
+        'Operation blocked by permissions or consent. / منعت الصلاحيات أو الموافقة العملية.'
     )
+  }
   return response
 }
 function sources() {
@@ -43,7 +65,7 @@ function sources() {
     (g) => g.enabled && g.project === Number(select('project').value)
   )) {
     const option = new Option(
-      `${g.scope.origin} · ${g.scope.account.slice(0, 8)}`,
+      `${g.scope.origin} · ${scopeLabel(g)}`,
       JSON.stringify(g.scope)
     )
     select('sources').add(option)
@@ -53,7 +75,7 @@ function render() {
   el('grants').replaceChildren()
   for (const g of configured) {
     const row = document.createElement('li')
-    row.textContent = `${g.scope.origin} · ${g.scope.account.slice(0, 8)} · ${g.mode} · ${g.enabled ? 'enabled / مفعّل' : 'paused / متوقف'} `
+    row.textContent = `${g.scope.origin} · ${scopeLabel(g)} · ${g.mode} · ${g.enabled ? 'enabled / مفعّل' : 'paused / متوقف'} `
     const revoke = document.createElement('button')
     revoke.type = 'button'
     revoke.textContent = 'Revoke / إلغاء'
@@ -76,16 +98,20 @@ function render() {
 }
 el<HTMLFormElement>('unlock-form').onsubmit = (event) => {
   event.preventDefault()
+  const vault = field('vault-path').value.trim()
   const passphrase = field('secret').value
   field('secret').value = ''
-  void send({ type: 'setup:unlock', passphrase })
+  void send({ type: 'setup:unlock', passphrase, vault })
     .then((reply) => {
       el('settings').hidden = false
       const health = reply.service as {
         service?: boolean
         successful_backups?: number
         failed_backups?: number
+        vault?: string
       }
+      el('active-vault').textContent =
+        `Active vault / الخزنة الحالية: ${health.vault ?? 'default / افتراضية'}${vault ? ' · ' + vault : ''}`
       el('service-health').textContent = health.service
         ? `Background service connected / الخدمة الخلفية متصلة · ${health.successful_backups ?? 0} backups · ${health.failed_backups ?? 0} failures`
         : 'Direct browser session / جلسة متصفح مباشرة'
@@ -94,11 +120,19 @@ el<HTMLFormElement>('unlock-form').onsubmit = (event) => {
         select('project').add(new Option(project.name, String(project.id)))
       configured = reply.grants as AutomationGrant[]
       render()
-      status('Unlocked / مفتوح')
+      status(
+        (reply.projects as unknown[]).length
+          ? 'Unlocked / مفتوح'
+          : 'Vault opened. Create a project in this same vault using the desktop, then unlock here again. / افتُتحت الخزنة. أنشئ مشروعًا فيها بالتطبيق ثم افتح الجلسة هنا مجددًا.'
+      )
     })
     .catch((e) => status(String(e)))
 }
 select('project').onchange = sources
+field('share-profile').onchange = () => {
+  current = undefined
+  el('configure').hidden = true
+}
 el('inspect').onclick = () => {
   current = undefined
   el('configure').hidden = true
@@ -126,11 +160,17 @@ el('inspect').onclick = () => {
         target: { tabId: tab.id },
         files: ['capture-bundle.js']
       })
-      const identity = await chrome.tabs.sendMessage(tab.id, {
-        type: 'auto:inspect'
-      })
+      const identity = field('share-profile').checked
+        ? ((await send({
+            type: 'setup:profile',
+            origin,
+            shareAllAccounts: true
+          })) as unknown as Scope & { label?: string })
+        : await chrome.tabs.sendMessage(tab.id, { type: 'auto:inspect' })
       if (!identity.account || identity.origin !== origin)
-        throw Error('Make the account email visible / أظهر بريد الحساب')
+        throw Error(
+          'This page does not expose a unique account email. Keep accounts separate and pause, or explicitly choose the shared-account option above. / لا تعرض الصفحة بريدًا فريدًا. أبقِ الحسابات منفصلة أو اختر مشاركة الحسابات صراحةً.'
+        )
       current = { origin: identity.origin, account: identity.account }
       el('identity').textContent =
         `${origin} · ${identity.label ?? identity.account.slice(0, 8)}`
@@ -143,6 +183,7 @@ el<HTMLFormElement>('configure').onsubmit = (event) => {
   if (!current) return
   const grant: AutomationGrant = {
     scope: current,
+    identity: field('share-profile').checked ? 'shared_profile' : 'account',
     project: Number(select('project').value),
     mode: select('mode').value as AutomationGrant['mode'],
     include_manual: field('manual-source').checked,
@@ -154,7 +195,11 @@ el<HTMLFormElement>('configure').onsubmit = (event) => {
     )
   }
   if (field('self').checked) grant.sources.push(current)
-  void send({ type: 'setup:configure', grant })
+  void send({
+    type: 'setup:configure',
+    grant,
+    shareAllAccounts: field('share-profile').checked
+  })
     .then(() => {
       configured = configured.filter(
         (g) => JSON.stringify(g.scope) !== JSON.stringify(grant.scope)
@@ -173,3 +218,10 @@ el('lock').onclick = () => {
     })
     .catch((e) => status(String(e)))
 }
+
+void send({ type: 'setup:status' })
+  .then((reply) => {
+    if (!vaultPathEdited && typeof reply.vault === 'string')
+      field('vault-path').value = reply.vault
+  })
+  .catch(() => {})

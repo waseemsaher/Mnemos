@@ -67,3 +67,9 @@ The native process hands one request and response at a time between its I/O thre
 ## 014 · Explicit automation scopes
 
 The owner authorized automatic capture and composer insertion after initial consent. Schema 7 separates that consent from manual browser permissions. Account/origin grants have one fixed project and explicit source edges. Retrieval filters source provenance before ranking. Missing visible identity or unstable message identifiers pause capture. The service has no TCP listener and starts locked. A browser extension cannot configure grants from a content script. Automatic extraction records conservative user statements, never confirmed facts or assistant suggestions. Source deletions have tombstones, owner edits survive supersession and restored backups require new grants. The current milestone does not implement general semantic memory or claim live provider compatibility.
+
+## 015 — Explicit custom vaults and shared browser-profile identities
+
+Browser setup must name the same vault as the desktop rather than silently routing to the default. Keep native unlock backward compatible, reject relative paths, never create missing files, advertise capability support and isolate browser configuration by selected path.
+
+When a provider has no reliable visible account identity, keep per-account automation paused. Offer an optional random per-origin browser-profile scope only behind explicit acknowledgment that all accounts at that origin will share memory. This is a deliberate broadening of scope, not proof of account identity. The checkbox is off by default. Native encrypted consent, destination/project/source filtering, sensitivity rules, revocation and the prohibition on independent submission remain in force.

@@ -130,3 +130,7 @@ See [browser methodology and results](extension/README.md) for the paired Chromi
 The [isolated Linux desktop test](benchmarks/desktop.md) measured the vault form appearing in 637 ms at p50 and 1,000.4 ms at p95 over 20 warm launches. The median idle app tree used 247.7 MiB PSS and 0.2% of one logical CPU. This includes WebKit helpers while the window is open. Physical low-memory hardware and startup on other desktop systems remain unverified.
 
 For correctness alongside speed, see [the bilingual retrieval cases](benchmarks/retrieval.md).
+
+## Setup repair scope
+
+The custom-vault and optional shared-profile repair has functional fixture coverage. No new performance claim is made for it; the measurements above apply to their recorded revisions. The repair does not add models or an inference workload.

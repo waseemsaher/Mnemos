@@ -56,7 +56,8 @@ Register target/debug/mnemos-service-client with the extension's register.mjs
 helper, using an absolute executable path and the chosen browser argument.
 Load apps/extension/dist/chromium as an unpacked development extension, or the
 Firefox build using that browser's documented development loading procedure.
-Create the default vault/project through the existing desktop or CLI, then
+Create or open a vault/project through the existing desktop or CLI, then
+select that same absolute file path in automation setup (blank means default),
 open extension automation setup, unlock, grant a website permission, inspect
 the visible account, choose project/sources/mode and save explicit consent.
 Full commands, systemd setup/removal and provider gates are in
@@ -74,8 +75,9 @@ Use only isolated synthetic profiles and data for integration checks.
 
 REMAINING WORK
 Authenticated current provider layouts and actual permission prompts need live
-validation after user setup. Visible account email and stable message IDs are
-required. Missing markers pause operation. Virtualized history needs supported
+validation after user setup. Separate-account mode requires visible unique
+account email and stable message IDs. The separately acknowledged shared-profile
+option deliberately allows all accounts at one website to share a scope. Missing markers pause operation. Virtualized history needs supported
 exports; full branch reconstruction is not guaranteed. Fast sends can beat
 retrieval. Rich composer behavior varies. Unknown private-mode markers need
 manual pause. Account/project mapping is fixed per configured account.
@@ -98,3 +100,12 @@ The local package builder records its exact commit in REVISION and hashes in
 SHA256SUMS under target/packages/Mnemos-0.3.0-alpha.1-<commit-prefix>.
 Refer to the final build review beside the archive for checks of that exact
 artifact. These local artifacts are not automatically uploaded to GitHub.
+
+SETUP REPAIR
+Custom-vault selection, basename labeling, capability negotiation, per-vault
+browser settings and actionable native connection errors are implemented.
+An explicit default-off shared-profile scope is available when a provider does
+not expose a reliable visible identity. Do not enable it when accounts must
+remain separate. Synthetic browser/service checks and 133 root tests passed.
+Actual account capture still requires unlocking the chosen vault and explicit
+sharing consent. User vaults are never copied into build artifacts.

@@ -2,6 +2,12 @@
 
 Version 0.3.0-alpha.1 adds an opt-in automation path to the existing application. The manual desktop, popup, CLI, MCP and local provider workflows remain available. This is a development milestone with synthetic browser coverage. It does not complete the proposed automatic memory roadmap.
 
+## Setup repair: selected vault and shared-account option
+
+The setup form now accepts an absolute path to the same custom vault open in the desktop. Blank selects the original default vault. It shows the active filename after unlocking, and browser settings are partitioned by selected path. Opening a missing path or using the wrong passphrase does not create a vault. Passphrases are never persisted in browser storage. A repaired service advertises the `vault_selection` capability; older services produce an actionable restart message.
+
+Account separation remains the default. Some live provider layouts expose no unique account email on the normal page, so the separate-account gate cannot safely capture there. The optional **Share one memory scope across ALL accounts on this website in this browser profile** checkbox is a different, deliberately broader permission. It is unchecked by default and requires explicit acknowledgment and Save consent. A random per-origin browser-profile identifier replaces email detection only in that mode. All accounts at that origin then share the selected project and authorized memory sources. Other browser profiles, origins, vaults and projects remain separate unless independently authorized. Revoke stops capture and context. Do not enable it when accounts on the selected website must remain isolated.
+
 ## What runs
 
 The extension can observe visible messages on an enabled origin, identify a visible account, wait for a streaming marker to clear and the DOM to settle, and synchronize messages with stable identifiers. The encrypted core preserves roles, visible timestamps, branches when exposed, edited-message revisions and source identity. Repeated snapshots and acknowledged batches are idempotent. A stale tab cannot replace a newer differing snapshot without a revision conflict. A lost acknowledgement can be retried when its messages already match. Visible transcripts are bounded to 10,000 messages and 8 MiB per scan, with at most 100 messages and roughly 300 KiB per transport batch. Use a supported historical export for larger or unloaded histories.
@@ -63,7 +69,7 @@ The desktop Settings page lists configured accounts, counts and last capture tim
 
 The service and browser use the default vault. Opening a custom vault in the desktop does not redirect them. Separate vaults are still recommended for strong owner/account boundaries. Local Only continues to block browser context delivery, including through a local Open WebUI page whose downstream provider may be remote.
 
-Before setup, create a default vault and a project using the desktop's default-vault choices. For a fresh default vault, the CLI alternatives are mnemos init and mnemos project Orbit. Skip initialization if the default vault already exists. Keep the passphrase separately. A custom desktop vault is a different destination from the browser's default vault.
+Before setup, create or open a vault and a project in the desktop. Select that same file in extension setup, or use the desktop default vault with the extension path left blank. For a fresh default vault, the CLI alternatives are mnemos init and mnemos project Orbit. Skip initialization if the default vault already exists. Keep the passphrase separately. A custom desktop vault is a different destination from the default vault; enter its full path explicitly in setup.
 
 Firefox local host permissions cover all ports. The bootstrap checks the exact origin against configured grants before reading account or message content. The setup tab query and encrypted core still bind the selected port. See [browser match-pattern differences](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Match_patterns).
 

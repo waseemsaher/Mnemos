@@ -148,7 +148,7 @@ fn main() -> std::io::Result<()> {
             }
             let request = serde_json::from_slice::<Control<'_>>(&frame).ok();
             if request.as_ref().is_some_and(|r| r.op == "hello") {
-                response=mnemos_native_messaging::Frame::new(serde_json::to_vec(&serde_json::json!({"ok":true,"data":{"protocol":2,"service":true,"locked":!session.is_unlocked(),"uptime_seconds":started.elapsed().as_secs(),"successful_backups":successful_backups,"failed_backups":failed_backups}})).expect("JSON value"));
+                response=mnemos_native_messaging::Frame::new(serde_json::to_vec(&serde_json::json!({"ok":true,"data":{"protocol":2,"service":true,"locked":!session.is_unlocked(),"vault":session.vault_label(),"capabilities":["vault_selection"],"uptime_seconds":started.elapsed().as_secs(),"successful_backups":successful_backups,"failed_backups":failed_backups}})).expect("JSON value"));
             }
             let result: serde_json::Value = serde_json::from_slice(&response).unwrap_or_default();
             if result["ok"] == true

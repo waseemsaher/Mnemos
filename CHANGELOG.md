@@ -4,6 +4,8 @@ Versions follow SemVer. Pre-release builds are for evaluation. Keep original dat
 
 ## 0.3.0-alpha.1 · Automation developer preview
 
+- Repaired setup for desktop-created custom vaults, with active-vault labeling, per-vault browser settings, capability negotiation and actionable connection errors. Added a separately acknowledged, default-off shared-account fallback for sites without a visible unique account email.
+
 - Added encrypted per-origin/account/project consent, explicit source grants, incremental visible-message capture, edited-message revisions and deletion tombstones in schema 7.
 - Preserve user-written context-marker examples in the composer. Only the exact attachment inserted by the active script is removed.
 - Added a conservative offline user-statement extractor and scoped automatic lexical retrieval. Owner revisions remain protected. Broader extraction and vector automation remain unfinished.

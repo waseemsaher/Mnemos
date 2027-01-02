@@ -70,3 +70,7 @@ The owner-only `handoff` operation accepts context fields plus `destination` (lo
 ### Automation, schema 7
 
 Trusted owners can read automation_status and pause_automation with an id. configure_automation accepts the typed Grant in crates/core/src/automation.rs. It is a separate owner control plane. Restricted automation_request accepts only status, cursor, capture and context with a validated Scope. Native Messaging exposes automation_configure only to its unlocked Review session. The extension worker accepts configuration only from its own setup page. Content-script origin is bound from the browser sender. See automation/README.md for fields, limits, source filtering and recovery. No paths, generic dispatcher or executable tools are exposed to page content.
+
+## Browser custom vault selection
+
+The strict Native Messaging `unlock` request accepts an optional absolute `vault` path, bounded to 4096 platform path units. Omit it for the existing default. It opens an existing encrypted vault only. Failed unlock clears the session and never creates a file. `hello` advertises `capabilities: ["vault_selection"]` and a basename-only `vault` label while unlocked. This owner-controlled setup field is not exposed through content-script operations. Browser automation settings are partitioned by selected vault path. A shared-profile identity, when explicitly selected, is an opaque random scope identifier; its native grant retains the normal encrypted project/source and sensitivity checks.

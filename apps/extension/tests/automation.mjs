@@ -38,7 +38,9 @@ manifest.host_permissions = [
 writeFileSync(manifestPath, JSON.stringify(manifest))
 const ids = JSON.parse(readFileSync('identifiers.json', 'utf8'))
 const passphrase = 'fictional-automation-passphrase'
-const cli = owner(bin, env, passphrase)
+const defaultCli = owner(bin, env, passphrase)
+const customVault = join(home, 'desktop-selected.vault')
+const cli = (...args) => defaultCli('--vault', customVault, ...args)
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 let context, service
 const errors = []
@@ -56,8 +58,16 @@ async function until(check, message, timeout = 25000) {
   }
   throw Error(message)
 }
-async function configure(setup, page, origin, sources = false, project = '1') {
+async function configure(
+  setup,
+  page,
+  origin,
+  sources = false,
+  project = '1',
+  shareProfile = false
+) {
   await setup.selectOption('#origin', origin)
+  await setup.setChecked('#share-profile', shareProfile)
   await page.bringToFront()
   await setup.bringToFront()
   await setup.click('#inspect')
@@ -121,6 +131,7 @@ async function openBrowser() {
   return next
 }
 try {
+  await defaultCli('init')
   await cli('init')
   await cli('project', 'Orbit')
   await cli('project', 'Harbor')
@@ -163,6 +174,7 @@ try {
       })
   )
   console.log('bridge handshake', JSON.stringify(direct))
+  await setup.fill('#vault-path', customVault)
   await setup.fill('#secret', passphrase)
   await setup.locator('#unlock-form button').click()
   await until(
@@ -175,6 +187,15 @@ try {
     async () => (await cli('stats')).messages >= 3,
     'automatic capture/extraction failed'
   )
+  assert.equal(
+    (await defaultCli('stats')).messages,
+    0,
+    'capture crossed into default vault'
+  )
+  assert.match(
+    await setup.locator('#active-vault').innerText(),
+    /desktop-selected.vault/
+  )
   const notes = await cli('memories')
   assert.equal(notes.length, 1)
   assert.equal(notes[0].status, 'stated')
@@ -186,7 +207,9 @@ try {
   await page.fill('#prompt-textarea', literalPrompt)
   await until(
     async () =>
-      (await page.inputValue('#prompt-textarea')).startsWith(literalPrompt + '\n\n<mnemos-memory>'),
+      (await page.inputValue('#prompt-textarea')).startsWith(
+        literalPrompt + '\n\n<mnemos-memory>'
+      ),
     'automatic context attachment failed'
   )
   assert.match(
@@ -318,6 +341,10 @@ try {
   )
   setup = await context.newPage()
   await setup.goto(`chrome-extension://${ids.chromiumId}/automation.html`)
+  await until(
+    async () => (await setup.inputValue('#vault-path')) === customVault,
+    'selected vault not restored'
+  )
   await setup.fill('#secret', passphrase)
   await setup.locator('#unlock-form button').click()
   await setup.locator('#settings').waitFor({ state: 'visible' })
@@ -352,6 +379,100 @@ try {
   assert.ok(
     !(await page.inputValue('#prompt-textarea')).includes('<mnemos-memory>')
   )
+  // The broad fallback is separately opted into. It is never inferred from an avatar.
+  await setup.bringToFront()
+  await setup.fill('#secret', passphrase)
+  await setup.locator('#unlock-form button').click()
+  await setup.locator('#settings').waitFor({ state: 'visible' })
+  const shared = await context.newPage()
+  await shared.goto('https://chatgpt.com/c/shared-profile-check')
+  await shared
+    .locator('[data-testid="account-email"]')
+    .evaluate((n) => n.remove())
+  await shared
+    .locator('[data-message-id$="-u1"] .whitespace-pre-wrap')
+    .evaluate((n) => {
+      n.textContent = 'I prefer shared-profile examples.'
+    })
+  const beforeShared = (await cli('stats')).messages
+  await wait(3500)
+  assert.equal((await cli('stats')).messages, beforeShared)
+  await configure(setup, shared, 'https://chatgpt.com', false, '2', true)
+  await until(
+    async () =>
+      (await cli('search', '--project', '2', 'shared-profile')).length > 0,
+    'explicit shared-profile capture failed without account email'
+  )
+  await shared.fill(
+    '#prompt-textarea',
+    'Please use shared-profile examples for this request'
+  )
+  await until(
+    async () =>
+      (await shared.inputValue('#prompt-textarea')).includes('<mnemos-memory>'),
+    'shared-profile retrieval failed'
+  )
+  assert.match(
+    await shared.inputValue('#prompt-textarea'),
+    /I prefer shared-profile examples/
+  )
+  const withoutConsent = await setup.evaluate(async () => {
+    const { automationVault } =
+      await chrome.storage.local.get('automationVault')
+    const key = 'automation:' + automationVault
+    const stored = (await chrome.storage.local.get(key))[key]
+    const grant = stored.find(
+      (g) => g.identity === 'shared_profile' && g.enabled
+    )
+    return chrome.runtime.sendMessage({ type: 'setup:configure', grant })
+  })
+  assert.equal(
+    withoutConsent.ok,
+    false,
+    'broad scope enabled without explicit acknowledgment'
+  )
+  // Switching the selected file also switches browser-side permissions.
+  await setup.bringToFront()
+  await setup.fill('#vault-path', '')
+  await setup.fill('#secret', passphrase)
+  await setup.locator('#unlock-form button').click()
+  await until(
+    async () => (await setup.locator('#grants li').count()) === 0,
+    'custom-vault browser settings leaked to default vault'
+  )
+  assert.equal((await defaultCli('stats')).messages, 0)
+  await setup.fill('#vault-path', customVault)
+  await setup.fill('#secret', passphrase)
+  await setup.locator('#unlock-form button').click()
+  await until(
+    async () =>
+      (await setup
+        .locator('#grants li')
+        .filter({ hasText: 'ALL accounts' })
+        .count()) === 1,
+    'custom-vault consent was not restored'
+  )
+  await setup
+    .locator('#grants li')
+    .filter({ hasText: 'ALL accounts' })
+    .getByRole('button', { name: /Revoke/ })
+    .click()
+  await until(
+    async () => /Revoked/.test(await setup.locator('#status').innerText()),
+    'shared-profile revocation failed'
+  )
+  const afterShared = (await cli('stats')).messages
+  await shared.bringToFront()
+  await shared
+    .locator('[data-message-id$="-u1"] .whitespace-pre-wrap')
+    .evaluate((n) => {
+      n.textContent = 'I prefer a revoked shared-profile statement.'
+    })
+  await wait(5000)
+  assert.equal((await cli('stats')).messages, afterShared)
+  console.log(
+    'custom vault selection, per-vault consent, explicit shared-profile mode and revocation checked'
+  )
   assert.equal(errors.length, 0, errors.join('\n'))
   console.log(
     JSON.stringify({
@@ -369,6 +490,9 @@ try {
       unapproved_local_port: true,
       capture_disabled: true,
       lock: true,
+      custom_vault: true,
+      per_vault_consent: true,
+      explicit_shared_profile: true,
       live_provider: false
     })
   )

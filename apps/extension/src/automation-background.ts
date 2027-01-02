@@ -87,8 +87,16 @@ function native(): Native {
     host = undefined
   }))
 }
+async function vaultKey(): Promise<string> {
+  const selected = (await chrome.storage.local.get('automationVault'))
+    .automationVault
+  return typeof selected === 'string' && selected
+    ? 'automation:' + selected
+    : 'automation'
+}
 async function grants(): Promise<AutomationGrant[]> {
-  const stored = (await chrome.storage.local.get('automation')).automation
+  const key = await vaultKey()
+  const stored = (await chrome.storage.local.get(key))[key]
   return Array.isArray(stored) ? (stored as AutomationGrant[]) : []
 }
 const same = (a: Scope, b: Scope) =>
@@ -150,11 +158,21 @@ async function handle(
   if (control) {
     switch (message.type) {
       case 'setup:unlock': {
+        const selected =
+          typeof message.vault === 'string' ? message.vault.trim() : ''
+        const hello = await native().request({ op: 'hello' })
+        if (selected && !hello.capabilities?.includes('vault_selection'))
+          throw Error('upgrade_required')
         const projects = await native().request({
           op: 'unlock',
           mode: 'review',
-          passphrase: String(message.passphrase ?? '')
+          passphrase: String(message.passphrase ?? ''),
+          ...(selected ? { vault: selected } : {})
         })
+        await chrome.storage.local.set({ automationVault: selected })
+        revisions.clear()
+        await register()
+        await revokePages()
         return {
           ok: true,
           projects,
@@ -163,21 +181,71 @@ async function handle(
         }
       }
       case 'setup:status':
-        return { ok: true, grants: await grants() }
+        return {
+          ok: true,
+          grants: await grants(),
+          vault:
+            (await chrome.storage.local.get('automationVault'))
+              .automationVault ?? ''
+        }
       case 'setup:lock':
         await native().request({ op: 'lock' })
         await revokePages()
         return { ok: true }
+      case 'setup:profile': {
+        if (
+          message.shareAllAccounts !== true ||
+          typeof message.origin !== 'string'
+        )
+          throw Error('denied')
+        const origin = new URL(message.origin).origin
+        if (
+          origin !== message.origin ||
+          !(await chrome.permissions.contains({
+            origins: [hostPattern(origin)]
+          }))
+        )
+          throw Error('denied')
+        const key = 'sharedProfile:' + origin
+        let account = (await chrome.storage.local.get(key))[key]
+        if (typeof account !== 'string' || !/^[a-f0-9]{64}$/.test(account)) {
+          account = Array.from(crypto.getRandomValues(new Uint8Array(32)))
+            .map((x) => x.toString(16).padStart(2, '0'))
+            .join('')
+          await chrome.storage.local.set({ [key]: account })
+        }
+        return {
+          ok: true,
+          origin,
+          account,
+          label: 'ALL accounts in this browser profile / كل حسابات ملف المتصفح'
+        }
+      }
       case 'setup:configure': {
         const grant = message.grant as AutomationGrant
         // The encrypted core validates every field and source scope before any
         // browser-side settings are retained.
-        await native().request({ op: 'automation_configure', grant })
+        const { identity, ...policy } = grant
+        if (identity === 'shared_profile' && grant.enabled) {
+          const registered = (
+            await chrome.storage.local.get(
+              'sharedProfile:' + grant.scope.origin
+            )
+          )['sharedProfile:' + grant.scope.origin]
+          if (
+            message.shareAllAccounts !== true ||
+            registered !== grant.scope.account
+          )
+            throw Error('denied')
+        }
+        if (identity && !['account', 'shared_profile'].includes(identity))
+          throw Error('denied')
+        await native().request({ op: 'automation_configure', grant: policy })
         const choices = (await grants()).filter(
           (g) => !same(g.scope, grant.scope)
         )
         choices.push(grant)
-        await chrome.storage.local.set({ automation: choices })
+        await chrome.storage.local.set({ [await vaultKey()]: choices })
         await register()
         await revokePages()
         return { ok: true }
@@ -202,6 +270,26 @@ async function handle(
         enabled &&
         (await chrome.permissions.contains({ origins: [hostPattern(origin)] }))
     }
+  }
+  if (message.type === 'auto:identity') {
+    if (
+      !(await chrome.permissions.contains({ origins: [hostPattern(origin)] }))
+    )
+      throw Error('denied')
+    const profiles = (await grants()).filter(
+      (g) =>
+        g.enabled &&
+        g.mode !== 'manual' &&
+        g.identity === 'shared_profile' &&
+        g.scope.origin === origin
+    )
+    const profile = profiles.length === 1 ? profiles[0] : undefined
+    if (!profile) return { ok: true }
+    await native().request({
+      op: 'automation',
+      request: { op: 'status', scope: profile.scope }
+    })
+    return { ok: true, account: profile.scope.account }
   }
   const scope = message.scope as Scope
   if (!scope || scope.origin !== origin || typeof scope.account !== 'string')
@@ -284,8 +372,21 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply({ ok: false, error: 'too_large' })
     return false
   }
-  void serial(() => handle(message, sender)).then(reply, () =>
-    reply({ ok: false, error: 'locked_or_denied' })
-  )
+  void serial(() => handle(message, sender)).then(reply, (error) => {
+    const allowed = [
+      'offline',
+      'service_offline',
+      'unlock',
+      'locked',
+      'upgrade_required',
+      'too_large',
+      'busy'
+    ]
+    const code =
+      error instanceof Error && allowed.includes(error.message)
+        ? error.message
+        : 'locked_or_denied'
+    reply({ ok: false, error: code })
+  })
   return true
 })

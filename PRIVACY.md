@@ -44,3 +44,7 @@ A full plaintext export still includes sensitive transcripts and memory revision
 Deleting from the active vault removes managed index entries. It cannot guarantee physical erasure, remove copies from backup media or alter a third party's records. Importing a backup can reintroduce previously deleted information. File names, sizes and filesystem timestamps can be visible outside the encrypted contents. Keep vaults, exports and source files out of shared or cloud-synced folders unless you explicitly intend to share them.
 
 Before reporting a problem, reproduce it with [synthetic data](examples/madar.json). Never send personal material to the maintainers.
+
+### Optional shared-account scope
+
+Separate-account browser capture remains the default and pauses when it cannot verify visible account identity. The optional shared-profile checkbox explicitly authorizes one shared memory scope for all accounts on the selected website in that browser profile. It is off by default, requires acknowledgment and saved consent, and uses a random local identifier instead of an email fingerprint. It deliberately removes account isolation on that one origin. Leave it off if those accounts must remain separate. It does not authorize other origins, projects or vaults. The selected custom vault path is local configuration metadata; the passphrase is never stored in browser settings.

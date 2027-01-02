@@ -39,6 +39,7 @@ enum Request {
     Unlock {
         passphrase: Zeroizing<String>,
         mode: Mode,
+        vault: Option<std::path::PathBuf>,
     },
     RecentProjects {},
     ProjectInfo {
@@ -74,7 +75,7 @@ struct Unlocked {
 }
 
 #[derive(Default)]
-pub struct Session(Option<Unlocked>);
+pub struct Session(Option<Unlocked>, Option<std::path::PathBuf>);
 
 fn bounded(text: &str, bytes: usize) -> bool {
     !text.trim().is_empty() && text.len() <= bytes && !text.contains('\0')
@@ -92,6 +93,7 @@ impl Session {
         let bytes = Zeroizing::new(serde_json::to_vec(&response).expect("JSON value"));
         if bytes.len() > MAX_FRAME {
             self.0 = None;
+            self.1 = None;
             return Zeroizing::new(br#"{"ok":false,"error":"too_large"}"#.to_vec());
         }
         bytes
@@ -101,18 +103,32 @@ impl Session {
         match request {
             Request::Lock {} => {
                 self.0 = None;
+                self.1 = None;
                 Ok(json!({"locked":true}))
             }
-            Request::Hello {} => Ok(json!({"protocol":2})),
-            Request::Unlock { passphrase, mode } => {
+            Request::Hello {} => Ok(
+                json!({"protocol":2,"vault":self.vault_label(),"capabilities":["vault_selection"]}),
+            ),
+            Request::Unlock {
+                passphrase,
+                mode,
+                vault,
+            } => {
                 self.0 = None;
+                self.1 = None;
                 if passphrase.is_empty() || passphrase.len() > 1024 {
                     return Err("unlock");
                 }
-                let path = default_path().map_err(|_| "unlock")?;
+                let path = match vault {
+                    Some(path) if path.is_absolute() && path.as_os_str().len() <= 4096 => path,
+                    Some(_) => return Err("unlock"),
+                    None => default_path().map_err(|_| "unlock")?,
+                };
                 let vault = Vault::open(&path, &passphrase).map_err(|_| "unlock")?;
                 drop(passphrase);
-                self.start(vault, mode)
+                let result = self.start(vault, mode)?;
+                self.1 = Some(path);
+                Ok(result)
             }
             _ => self.0.as_mut().ok_or("locked")?.execute(request),
         }
@@ -332,6 +348,14 @@ impl Unlocked {
 }
 
 impl Session {
+    pub fn vault_label(&self) -> Option<String> {
+        self.0.as_ref()?;
+        self.1
+            .as_ref()?
+            .file_name()
+            .map(|v| v.to_string_lossy().into_owned())
+    }
+
     pub fn is_unlocked(&self) -> bool {
         self.0.is_some()
     }
@@ -350,6 +374,46 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_vault_unlock_is_isolated_and_never_creates_missing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.vault");
+        let second = dir.path().join("second.vault");
+        for (path, name) in [(&first, "First"), (&second, "Second")] {
+            Vault::create(path, "fictional-secret")
+                .unwrap()
+                .execute(json!({"op":"project","name":name}))
+                .unwrap();
+        }
+        let mut session = Session::default();
+        let unlock = |path: &std::path::Path, phrase: &str| {
+            serde_json::to_vec(&json!({
+                "op":"unlock","mode":"review","passphrase":phrase,"vault":path
+            }))
+            .unwrap()
+        };
+        let a: Value =
+            serde_json::from_slice(&session.reply(&unlock(&first, "fictional-secret"))).unwrap();
+        assert_eq!(a["data"][0]["name"], "First");
+        assert_eq!(session.vault_label().as_deref(), Some("first.vault"));
+        let b: Value =
+            serde_json::from_slice(&session.reply(&unlock(&second, "fictional-secret"))).unwrap();
+        assert_eq!(b["data"][0]["name"], "Second");
+        let denied: Value =
+            serde_json::from_slice(&session.reply(&unlock(&first, "wrong"))).unwrap();
+        assert_eq!(denied, json!({"ok":false,"error":"unlock"}));
+        assert!(!session.is_unlocked());
+        assert_eq!(session.vault_label(), None);
+        let missing = dir.path().join("absent.vault");
+        let _: Value =
+            serde_json::from_slice(&session.reply(&unlock(&missing, "fictional-secret"))).unwrap();
+        assert!(!missing.exists());
+        let relative = std::path::Path::new("first.vault");
+        let denied: Value =
+            serde_json::from_slice(&session.reply(&unlock(relative, "fictional-secret"))).unwrap();
+        assert_eq!(denied["error"], "unlock");
+    }
 
     #[test]
     fn locked_session_rejects_operations_and_unrecognized_fields() {

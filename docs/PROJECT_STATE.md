@@ -45,6 +45,10 @@ The earlier [CI run](https://github.com/waseemsaher/Mnemos/actions/runs/53014625
 
 The schema 7 development workspace passed 132 Rust tests and strict Clippy. The desktop renderer passed 20 Chromium workflows. The Unix service passed real encrypted persistence, timer backup and restore, lock, restart and revocation checks with synthetic data. Read the [automation verification record](automation/VERIFICATION.md) for browser fixture boundaries, measured local inference and unfinished functionality. Live cloud provider accounts were not tested.
 
+## Setup repair after the first preview
+
+The browser can explicitly select the same custom encrypted file as the desktop. Separate-account mode still requires unique visible identity. A default-off, separately acknowledged shared-account scope is available for providers without it. The repair passed 133 root tests and the custom-vault/shared-profile browser fixture. Actual provider capture requires the owner to unlock the selected vault and explicitly choose the sharing scope.
+
 ## Reproduce and continue
 
 Use the [README](../README.md), [development checks](DEVELOPMENT.md), [known issues](KNOWN_ISSUES.md) and [next steps](NEXT_STEPS.md). The primary Rust workspace and Tauri use separate locks. Keep the host, browser extension, desktop and CLI at matching revisions. Current database schema is 7. Vault application ID is 0x4d4e454d. Supported older databases are migrated on unlock. Back up using the previous client before upgrading. Downgrade by restoring a pre-upgrade snapshot to a new location. Never use private data for public tests.
