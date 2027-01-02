@@ -1,5 +1,6 @@
 //! Trusted local memory engine. Never forward arbitrary requests from an untrusted client.
 mod api;
+pub mod automation;
 mod backup;
 mod data;
 mod handoff;

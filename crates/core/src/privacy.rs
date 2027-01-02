@@ -23,7 +23,7 @@ pub(crate) fn mode(db: &Connection) -> Result<String> {
     Ok(db.query_row("SELECT privacy FROM metadata WHERE id=1", [], |r| r.get(0))?)
 }
 
-fn access(db: &Connection, project: i64, client: &str) -> Result<String> {
+pub(crate) fn access(db: &Connection, project: i64, client: &str) -> Result<String> {
     let default = match client {
         "browser" => "write",
         "local-ai" => "read",
@@ -40,7 +40,7 @@ fn access(db: &Connection, project: i64, client: &str) -> Result<String> {
         .unwrap_or_else(|| default.to_owned()))
 }
 
-fn allow_import(db: &Connection, project: i64, access: &str) -> Result<bool> {
+pub(crate) fn allow_import(db: &Connection, project: i64, access: &str) -> Result<bool> {
     Ok(access=="write" && !db.prepare_cached(
             "SELECT 1 FROM category_exclusions WHERE project=? AND client='browser' AND kind='conversation'")?
             .exists([project])?)
@@ -110,6 +110,7 @@ impl Vault {
         minutes: Option<u32>,
     ) -> Result<Value> {
         valid_client(client)?;
+        crate::automation::bump(&self.db)?;
         ensure!(
             matches!(access, "read" | "write" | "deny" | "ask"),
             "Invalid access"
@@ -141,6 +142,7 @@ impl Vault {
     ) -> Result<Value> {
         valid_client(client)?;
         let tx = self.db.unchecked_transaction()?;
+        crate::automation::bump(&tx)?;
         match (conversation, kind) {
             (Some(id), None) => {
                 ensure!(
@@ -171,6 +173,7 @@ impl Vault {
 
     pub(crate) fn privacy(&self, profile: Option<&str>) -> Result<Value> {
         if let Some(profile) = profile {
+            crate::automation::bump(&self.db)?;
             ensure!(
                 matches!(profile, "standard" | "private_cloud" | "local_only"),
                 "Unknown privacy profile"

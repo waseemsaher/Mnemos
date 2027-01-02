@@ -29,9 +29,13 @@ fn valid_tag(value: &str) -> bool {
     value.len() <= 128
         && !value.contains("..")
         && !value.to_ascii_lowercase().contains("cloud")
-        && value
-            .split_once(':')
-            .is_some_and(|(name, tag)| safe(name) && safe(tag))
+        && value.split_once(':').is_some_and(|(name, tag)| {
+            let pieces: Vec<_> = name.split('/').collect();
+            (1..=2).contains(&pieces.len())
+                && (pieces.len() == 1 || !pieces[0].contains('.'))
+                && pieces.iter().all(|part| safe(part))
+                && safe(tag)
+        })
 }
 
 fn failure(error: ureq::Error) -> Failure {
@@ -94,7 +98,7 @@ impl Ollama {
     pub fn new(model: String, port: u16, timeout: Duration) -> Result<Self> {
         ensure!(
             valid_tag(&model),
-            "Use a local name:tag without paths or cloud markers"
+            "Use an installed local [namespace/]name:tag without remote hosts or cloud markers"
         );
         ensure!(port >= 1024, "Use a nonprivileged loopback port");
         ensure!(
@@ -213,7 +217,7 @@ impl TextGeneration for Ollama {
             target: format!("{}/api/generate", self.base),
             body: json!({
                 "model":self.model, "stream":false, "system":instructions, "prompt":prompt,
-                "keep_alive":0, "options":{"num_predict":256, "temperature":0}
+                "keep_alive":0, "think":false, "options":{"num_predict":256, "num_ctx":2048, "temperature":0}
             }),
         }
     }
@@ -359,13 +363,19 @@ mod tests {
     fn only_simple_local_tags() {
         assert!(valid_tag("gemma4:latest"));
         assert!(valid_tag("sample-embed:1.0_q4"));
+        assert!(valid_tag(
+            "sachasayan/interimlabs-huihui-qwen3.5-4b-abliterated:q4_k_m"
+        ));
         for name in [
             "model",
             "name:",
             "x:cloud",
             "a:1-Cloud",
             "x:a:b",
-            "host/a:b",
+            "host.example/a:b",
+            "host:11434/a:b",
+            "a/b/c:d",
+            "/a:b",
             "file:///path:b",
             "./x:y",
             "x:...z",

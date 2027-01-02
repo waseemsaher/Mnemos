@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mnemos automation</title><link rel="stylesheet" href="popup.css"><script type="module" src="automation-setup.js"></script></head>
+<body><main>
+<h1>Mnemos automation / الذاكرة التلقائية</h1>
+<p>Enable one website and visible account at a time. The vault stays encrypted. No message is sent for you.<br>فعّل كل موقع وحساب ظاهر على حدة. تبقى الخزنة مشفرة ولن نرسل رسائل نيابة عنك.</p>
+<p id="status" role="status" aria-live="polite">Unlock to configure / افتح الخزنة للإعداد</p>
+<form id="unlock-form" autocomplete="off"><label>Vault passphrase / عبارة المرور<input id="secret" type="password" autocomplete="off" required maxlength="1024"></label><button>Unlock background session / فتح الجلسة الخلفية</button></form>
+<section id="settings" hidden>
+<p id="service-health" role="status"></p>
+<button id="lock" type="button">Lock / قفل</button>
+<h2>Connect a website / ربط موقع</h2>
+<label>Website / الموقع<select id="origin"><option>https://chatgpt.com</option><option>https://claude.ai</option><option>https://gemini.google.com</option><option>https://chat.deepseek.com</option><option>http://localhost:3000</option><option>http://127.0.0.1:3000</option></select></label>
+<label>Open WebUI local port / المنفذ المحلي<input id="port" type="number" min="1" max="65535" value="3000"></label>
+<p>Keep the site's account email visible in its account menu during detection and capture. Capture pauses if it cannot verify the account. Provider layouts are experimental.<br>أبقِ بريد الحساب ظاهرًا في قائمة الحساب. تتوقف المزامنة عند تعذّر تحديد الحساب. تخطيطات المواقع تجريبية.</p>
+<button id="inspect" type="button">Allow website and detect account / السماح وتحديد الحساب</button>
+<form id="configure" hidden>
+<p id="identity"></p>
+<label>Project / المشروع<select id="project"></select></label>
+<label>Mode / الوضع<select id="mode"><option value="review">Review / مراجعة</option><option value="automatic">Automatic / تلقائي</option><option value="manual">Manual / يدوي</option></select></label>
+<label><input id="capture" type="checkbox" checked> Capture visible conversations / حفظ المحادثات الظاهرة</label>
+<label><input id="extract" type="checkbox" checked> Extract supported user statements locally / استخلاص إفادات المستخدم محليًا</label>
+<label><input id="self" type="checkbox"> Allow this account's non-sensitive memories in its future conversations / السماح بذاكرة الحساب غير الحساسة</label>
+<label><input id="manual-source" type="checkbox"> Include reviewed, non-sensitive manual records from this project / تضمين السجلات اليدوية غير الحساسة بالمشروع</label>
+<label>Additional source accounts in this project / حسابات مصدر إضافية بالمشروع<select id="sources" multiple></select></label>
+<p>Automatic mode attaches permitted context to the visible composer after you pause typing. Inspect or remove it in the page panel. It never clicks Send.<br>يُرفق الوضع التلقائي السياق المسموح في المحرر بعد توقف الكتابة. يمكنك مراجعته أو إزالته.</p>
+<button>Save consent / حفظ الموافقة</button>
+</form>
+<h2>Configured accounts / الحسابات المهيأة</h2><ol id="grants"></ol>
+<p>To import older history, use the desktop Import action with your provider's supported export.<br>لاستيراد السجل السابق استخدم ملف التصدير المدعوم من خلال تطبيق سطح المكتب.</p>
+</section></main></body></html>

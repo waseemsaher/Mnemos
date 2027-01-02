@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 #[path = "migrations/006_privacy.rs"]
 mod privacy_upgrade;
 
-pub(crate) const VERSION: i64 = 6;
+pub(crate) const VERSION: i64 = 7;
 pub(crate) const APPLICATION: i64 = 0x4d4e454d;
 
 pub fn default_path() -> Result<PathBuf> {
@@ -133,6 +133,9 @@ fn migrate(db: &mut Connection, new: bool) -> Result<()> {
         }
         if current < 6 && !new {
             privacy_upgrade::apply(&tx)?;
+        }
+        if current < 7 {
+            tx.execute_batch(include_str!("migrations/007_automation.sql"))?;
         }
         tx.pragma_update(None, "user_version", VERSION)?;
         tx.commit()?;

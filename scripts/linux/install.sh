@@ -4,14 +4,14 @@ set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin LC_ALL=C
 unset CDPATH
-readonly version=0.2.0-alpha.1
+readonly version=0.3.0-alpha.1
 readonly desktop_id=io.github.waseemsaher.mnemos.desktop
-readonly all_bins=(mnemos mnemos-native mnemos-mcp mnemos-local mnemos-desktop)
+readonly all_bins=(mnemos mnemos-native mnemos-mcp mnemos-local mnemos-desktop mnemos-service mnemos-service-client)
 
 fail() { printf 'Mnemos install failed. %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' 'Usage: ./install.sh [--cli-only | --desktop-entry]' \
-        'Default: install all five programs and supporting files in your home.' \
+        'Default: install all seven programs and supporting files in your home.' \
         '--cli-only       Install the CLI, notices and uninstaller only.' \
         '--desktop-entry  Also create a user-level menu entry for the desktop app.'
 }
@@ -100,7 +100,7 @@ bins=(mnemos)
 required=(install.sh uninstall.sh bin/mnemos)
 if [[ $mode == full ]]; then
     bins=("${all_bins[@]}")
-    required+=(share/icons/mnemos.png extension/chromium/manifest.json extension/firefox/manifest.json)
+    required+=(service.py share/icons/mnemos.png extension/chromium/manifest.json extension/firefox/manifest.json)
     for name in "${bins[@]}"; do required+=("bin/$name"); done
 fi
 for file in "${required[@]}"; do
@@ -152,10 +152,10 @@ for file in "${!hashes[@]}"; do
     case "$file" in
         uninstall.sh|bin/mnemos) perm=700 ;;
         notices/*) ;;
-        bin/mnemos-native|bin/mnemos-mcp|bin/mnemos-local|bin/mnemos-desktop)
+        bin/mnemos-native|bin/mnemos-mcp|bin/mnemos-local|bin/mnemos-desktop|bin/mnemos-service|bin/mnemos-service-client)
             [[ $mode == full ]] || continue
             perm=700 ;;
-        share/icons/mnemos.png|extension/chromium/*|extension/firefox/*|extension/scripts/register.mjs|extension/identifiers.json|scripts/register.mjs|identifiers.json)
+        service.py|share/icons/mnemos.png|extension/chromium/*|extension/firefox/*|extension/scripts/register.mjs|extension/identifiers.json|scripts/register.mjs|identifiers.json)
             [[ $mode == full ]] || continue ;;
         *) continue ;;
     esac

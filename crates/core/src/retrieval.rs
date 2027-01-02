@@ -181,6 +181,7 @@ pub(crate) struct Selection<'a> {
     pub query: Option<&'a str>,
     pub shareable_only: bool,
     pub client: Option<&'a str>,
+    pub automation: Option<i64>,
     pub kind: Option<&'a str>,
     pub source: Option<&'a str>,
     pub since: Option<i64>,
@@ -229,7 +230,8 @@ fn search_expression(db: &Connection, s: &Selection<'_>, words: &[String]) -> Re
 // Both keyword and recent retrieval must apply the same restrictions to the
 // source and any claims derived from it, before choosing a page. The only
 // substitutions here are internal SQL parameter numbers.
-fn restrictions(client: &str, kind: &str) -> String {
+fn restrictions(client: &str, kind: &str, automation: Option<i64>) -> String {
+    let scope = automation.map(|id| format!(" AND (EXISTS(SELECT 1 FROM automation_conversations ac JOIN automation_sources sr ON sr.source=ac.grant_id JOIN automation_grants ag ON ag.id=ac.grant_id WHERE sr.destination={id} AND ag.enabled=1 AND ac.conversation=coalesce(x.source_conversation,c.id)) OR ((SELECT include_manual FROM automation_grants WHERE id={id})=1 AND NOT EXISTS(SELECT 1 FROM automation_conversations all_ac WHERE all_ac.conversation=coalesce(x.source_conversation,c.id)))) AND NOT EXISTS(SELECT 1 FROM automation_claims old JOIN memories outdated ON outdated.id=old.memory JOIN messages claim_body ON claim_body.conversation=outdated.id WHERE old.message=m.id AND outdated.status='outdated' AND claim_body.content=m.content)")).unwrap_or_default();
     format!(" AND ({kind} IS NULL OR x.kind={kind}
               OR ({kind}='memory' AND x.id IS NOT NULL)
               OR ({kind}='attachment' AND EXISTS(SELECT 1 FROM files f WHERE f.conversation=c.id))
@@ -242,7 +244,7 @@ fn restrictions(client: &str, kind: &str) -> String {
               OR (b.kind='attachment' AND EXISTS(SELECT 1 FROM files f WHERE f.conversation IN(c.id,x.source_conversation)))
               OR (b.kind='conversation' AND (x.id IS NULL OR x.source_conversation IS NOT NULL)
                   AND NOT EXISTS(SELECT 1 FROM files f WHERE f.conversation IN(c.id,x.source_conversation)))
-          ))))")
+          )))) {scope}")
 }
 
 // FTS5's global inverse document frequencies can otherwise move a visible
@@ -255,7 +257,7 @@ fn scoped_ranked(
     expression: &str,
     client: &str,
 ) -> Result<Vec<i64>> {
-    let filter = restrictions("?4", "?5");
+    let filter = restrictions("?4", "?5", s.automation);
     let sql = format!(
         "SELECT i.rowid,substr(m.content,1,4096),c.title,coalesce(x.tags,''),
            coalesce(x.pinned,0),coalesce(x.status IN ('confirmed','decided'),0)
@@ -396,7 +398,7 @@ fn ranked(db: &Connection, s: &Selection<'_>, expression: &str) -> Result<Vec<i6
 fn recent(db: &Connection, s: &Selection<'_>) -> Result<Vec<i64>> {
     // Walk the project index first. Sorting all messages by conversation update
     // time just to prepare a short excerpt is expensive for long transcripts.
-    let filter = restrictions("?6", "?7");
+    let filter = restrictions("?6", "?7", s.automation);
     let mut threads=db.prepare_cached(&format!(
         "SELECT c.id FROM conversations c LEFT JOIN memories x ON c.id=x.id
         WHERE c.project=?1 AND (?2 IS NULL OR c.id=?2)

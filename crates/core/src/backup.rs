@@ -78,6 +78,8 @@ impl Vault {
             // A copy must never reactivate an integration grant after revocation.
             tx.execute("UPDATE snapshot.permissions SET access='deny',expires=NULL WHERE client LIKE 'mcp:%'",[])?;
             tx.execute("DELETE FROM snapshot.handoff_receipts", [])?;
+            tx.execute("UPDATE snapshot.automation_grants SET enabled=0", [])?;
+            tx.execute("DELETE FROM snapshot.automation_sources", [])?;
             tx.pragma_update(Some("snapshot"), "application_id", APPLICATION)?;
             tx.pragma_update(Some("snapshot"), "user_version", VERSION)?;
             tx.commit()?;
@@ -109,6 +111,10 @@ impl Vault {
             [],
         )?;
         staged.db.execute("DELETE FROM handoff_receipts", [])?;
+        staged
+            .db
+            .execute("UPDATE automation_grants SET enabled=0", [])?;
+        staged.db.execute("DELETE FROM automation_sources", [])?;
         drop(staged);
         persist(tmp, to)?;
         Self::open(to, passphrase)

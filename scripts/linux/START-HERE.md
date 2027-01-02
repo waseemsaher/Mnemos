@@ -18,6 +18,10 @@ Read the included **INSTALL.md** before running `./install.sh --desktop-entry`. 
 
 Do not paste passwords, signing keys or private tokens into a project. Keep personal and professional material in separate vaults. Choosing a different vault in the desktop does not switch the browser host away from the default vault. Review the exact text and destination before copying. Read **PRIVACY.md** and **SECURITY.md** for the remaining limitations. Optional integrations require separate activation. No model is included.
 
+## Automatic memory preview
+
+The optional service and browser builds include scoped automatic capture and context delivery. Follow the [automation setup](../../docs/automation/README.md) to start the locked service, register its browser bridge and explicitly enable accounts. No site is observed until setup consent. This is an experimental milestone with synthetic provider coverage. Read its [verification record](../../docs/automation/VERIFICATION.md) before using a real account.
+
 ## Read offline
 
 [Imports](../../docs/importers/README.md) · [Handoffs](../../docs/CONTEXT.md) · [Client permissions](../../docs/PERMISSIONS.md) · [Backup and recovery](../../docs/portable/README.md) · [Browser](../../docs/extension/README.md) · [Known limits](../../docs/KNOWN_ISSUES.md)

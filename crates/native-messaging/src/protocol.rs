@@ -1,6 +1,6 @@
 //! The browser speaks this allowlist, never the general-purpose core API.
 use crate::{Frame, MAX_FRAME};
-use mnemos_core::{Vault, default_path};
+use mnemos_core::{Vault, automation::Grant, default_path};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -29,6 +29,13 @@ enum Source {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Hello {},
+    Lock {},
+    AutomationConfigure {
+        grant: Grant,
+    },
+    Automation {
+        request: Value,
+    },
     Unlock {
         passphrase: Zeroizing<String>,
         mode: Mode,
@@ -67,14 +74,14 @@ struct Unlocked {
 }
 
 #[derive(Default)]
-pub(crate) struct Session(Option<Unlocked>);
+pub struct Session(Option<Unlocked>);
 
 fn bounded(text: &str, bytes: usize) -> bool {
     !text.trim().is_empty() && text.len() <= bytes && !text.contains('\0')
 }
 
 impl Session {
-    pub(crate) fn reply(&mut self, frame: &[u8]) -> Frame {
+    pub fn reply(&mut self, frame: &[u8]) -> Frame {
         let response = match serde_json::from_slice(frame)
             .map_err(|_| "invalid")
             .and_then(|request| self.handle(request))
@@ -92,6 +99,10 @@ impl Session {
 
     fn handle(&mut self, request: Request) -> Reply {
         match request {
+            Request::Lock {} => {
+                self.0 = None;
+                Ok(json!({"locked":true}))
+            }
             Request::Hello {} => Ok(json!({"protocol":2})),
             Request::Unlock { passphrase, mode } => {
                 self.0 = None;
@@ -180,6 +191,24 @@ impl Unlocked {
 
     fn execute(&mut self, request: Request) -> Reply {
         let project = match request {
+            Request::AutomationConfigure { grant } => {
+                if self.mode != Mode::Review || !self.projects.contains(&(grant.project as u64)) {
+                    return Err("denied");
+                }
+                return self
+                    .vault
+                    .configure_automation(grant)
+                    .map_err(|_| "automation_denied");
+            }
+            Request::Automation { request } => {
+                if self.mode != Mode::Review {
+                    return Err("denied");
+                }
+                return self
+                    .vault
+                    .automation_request(request)
+                    .map_err(|_| "automation_denied");
+            }
             Request::RecentProjects {} => {
                 // The core already orders by recent activity and applies grants.
                 // Never add a project to this session after it was unlocked.
@@ -299,6 +328,22 @@ impl Unlocked {
             }
             _ => Err("invalid"),
         }
+    }
+}
+
+impl Session {
+    pub fn is_unlocked(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Called only by the service's locally configured backup timer.
+    pub fn backup(&mut self, path: &std::path::Path) -> bool {
+        self.0.as_mut().is_some_and(|session| {
+            session
+                .vault
+                .execute(json!({"op":"backup","path":path}))
+                .is_ok()
+        })
     }
 }
 

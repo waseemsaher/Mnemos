@@ -34,6 +34,10 @@ The SHA-256 digest binds the operation, project, privacy profile, selected sourc
 
 Each operation prompts for the vault passphrase. Use `--vault PATH` to select another account. A trusted pipe can supply one passphrase line via `--passphrase-stdin`. To avoid shell history for questions, keywords or a `--focus` filter, use `-` for that value and provide the next line on stdin. A question comes before an optional focus line. Keep the passphrase out of command arguments and environment variables.
 
+## Installed local namespace models
+
+Local model names may use name:tag or namespace/name:tag. Remote hosts, URLs, traversal and cloud markers remain rejected. Generation uses a 2,048-token context, at most 256 generated tokens, thinking disabled and keep_alive=0 to limit occupancy. One existing Qwen 3.5 4B installation was tested with fictional data. That model does not advertise embeddings, so it is not treated as an embedding model.
+
 ## Transfer boundaries
 
 - No host configuration or API credentials are accepted. Only HTTP on `127.0.0.1` is used. The default port is 11434. `--port` permits a different trusted loopback port from 1024 through 65535. Environment proxies and redirects are disabled.

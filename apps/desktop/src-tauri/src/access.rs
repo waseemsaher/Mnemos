@@ -76,6 +76,10 @@ impl HandoffOptions {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Stats,
+    AutomationStatus,
+    PauseAutomation {
+        id: u64,
+    },
     Privacy {
         mode: Option<Profile>,
     },

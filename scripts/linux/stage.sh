@@ -16,7 +16,8 @@ dest=$(realpath -e -- "$4")
 cd "$root"
 mkdir -p "$dest"/{bin,extension/scripts,notices/ui,share/icons,examples}
 install -m 700 scripts/linux/{install,uninstall}.sh "$dest/"
-for name in mnemos mnemos-native mnemos-mcp mnemos-local; do
+install -m 600 scripts/linux/service.py "$dest/service.py"
+for name in mnemos mnemos-native mnemos-mcp mnemos-local mnemos-service mnemos-service-client; do
     install -m 700 "$cli/$name" "$dest/bin/"
 done
 install -m 700 "$desktop/mnemos-desktop" "$dest/bin/"

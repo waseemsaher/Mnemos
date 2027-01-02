@@ -10,6 +10,10 @@ use std::path::PathBuf;
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Stats,
+    AutomationStatus,
+    PauseAutomation {
+        id: i64,
+    },
     Handoff(crate::handoff::Options),
     ClearHandoffs {
         project: i64,
@@ -211,6 +215,8 @@ impl Vault {
         let req: Request =
             serde_json::from_value(request).map_err(|_| anyhow::anyhow!("Invalid request"))?;
         match req {
+            AutomationStatus=>self.automation_status(),
+            PauseAutomation{id}=>self.pause_automation(id),
             Privacy{mode}=>self.privacy(mode.as_deref()),
             Permit{project,client,access,minutes}=>self.permit(project,&client,&access,minutes),
             Exclude{project,client,conversation,kind,blocked}=>self.exclude(project,&client,conversation,kind.as_deref(),blocked),

@@ -21,7 +21,7 @@ def stage(package):
     for name in ("README.md", "PRIVACY.md", "SECURITY.md", "CHANGELOG.md", "LICENSE"):
         sources[Path(name)] = Path(name)
     for file in (ROOT / "docs").rglob("*"):
-        if file.suffix in {".md", ".jsonl", ".png", ".svg", ".gif", ".txt"} and file.is_file():
+        if file.suffix in {".md", ".json", ".jsonl", ".png", ".svg", ".gif", ".txt"} and file.is_file():
             relative = file.relative_to(ROOT)
             sources[relative] = relative
 

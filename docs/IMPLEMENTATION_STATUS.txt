@@ -1,0 +1,100 @@
+MNEMOS IMPLEMENTATION STATUS — 0.3.0-alpha.1
+
+This is an experimental automation milestone, not completion of all nine phases.
+
+BASELINE AND GITHUB
+The task began at a9c36cd59145017150ff2a3257ba5f64ffad0c08.
+The previous published implementation was b53cbc27360bb2a43246234475fddcca6c6b8623,
+version 0.2.0-alpha.1. GitHub main was checked during this task and still pointed
+to a9c36cd. New automation work is local. No new release, push or tag was made.
+Existing previews, packages, user vaults and unrelated settings were retained.
+
+WHAT ALREADY EXISTED
+SQLCipher encrypted vault, projects, importers, bilingual lexical retrieval,
+source-attributed versioned memories, sensitivity and client permissions,
+portable export/recovery, encrypted snapshots, CLI, desktop, manual browser
+popup, Native Messaging, scoped stdio MCP and an optional local AI client.
+
+WHAT THIS TASK ADDS
+Encrypted per-origin/account/project automation consent and source edges.
+Schema 7 migration and backward migration tests. Incremental visible-message
+capture, stable identifiers, revisions, stale-writer checks, lost-ack retries,
+duplicate suppression and deletion tombstones. Conservative bilingual user
+statement extraction and supersession while preserving owner edits.
+Scoped automatic lexical retrieval with bounded context and bilingual hardware
+terms. Optional browser provider adapters and setup, Automatic/Review/Manual
+modes, visible context preview and removal, original draft preservation, account
+transition guards, incognito denial and recognized temporary-chat exclusions.
+A locked-at-start Unix background service, owner-only runtime socket, bounded
+queues, idle lock, reconnection, scheduled encrypted backups and graceful stop.
+A Linux user-service helper, desktop automation status and pause controls.
+Existing Ollama namespaced model support and bounded non-thinking generation.
+Installation packaging includes the service and service bridge executables.
+
+WHAT IS ACTUALLY VERIFIED
+See docs/automation/VERIFICATION.md for the exact coverage and limits.
+Root workspace: formatting, strict Clippy and 132 passing tests.
+Desktop: default/local-AI host checks and 20 renderer workflows.
+Extension: Node checks, five adapter families in two real browser engines,
+real Chromium extension/service flow on synthetic provider-shaped pages.
+Service: real SQLCipher persistence, timer backup/restore, lock, restart,
+revocation and short performance sampling with fictional conversations.
+Installer: 52 isolated installation, rejection and preservation checks.
+One real installed Ollama model generation used only a synthetic vault.
+No cloud account or real provider conversation was accessed. No model downloaded.
+
+HOW TO RUN FROM SOURCE
+Run from the repository root with the documented prerequisites installed.
+cargo build --workspace --locked
+(cd apps/extension && npm ci --ignore-scripts && npm run build)
+(cd apps/desktop && npm ci --ignore-scripts && npm run tauri build -- --no-bundle --ci -- --locked)
+The desktop executable is apps/desktop/src-tauri/target/release/mnemos-desktop
+unless CARGO_TARGET_DIR selects another destination.
+The background service is target/debug/mnemos-service and starts locked.
+Do not start a second service while one already owns the runtime socket.
+Register target/debug/mnemos-service-client with the extension's register.mjs
+helper, using an absolute executable path and the chosen browser argument.
+Load apps/extension/dist/chromium as an unpacked development extension, or the
+Firefox build using that browser's documented development loading procedure.
+Create the default vault/project through the existing desktop or CLI, then
+open extension automation setup, unlock, grant a website permission, inspect
+the visible account, choose project/sources/mode and save explicit consent.
+Full commands, systemd setup/removal and provider gates are in
+ docs/automation/README.md and docs/installation/linux.md.
+
+TEST COMMANDS
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+python3 -I -B scripts/check-automation-service.py target/debug --backup-timer
+(cd apps/extension && npm test)
+(cd apps/extension && CHROMIUM=/usr/bin/chromium npm run test:automation)
+Build/install verification is documented in docs/installation/linux.md.
+Use only isolated synthetic profiles and data for integration checks.
+
+REMAINING WORK
+Authenticated current provider layouts and actual permission prompts need live
+validation after user setup. Visible account email and stable message IDs are
+required. Missing markers pause operation. Virtualized history needs supported
+exports; full branch reconstruction is not guaranteed. Fast sends can beat
+retrieval. Rich composer behavior varies. Unknown private-mode markers need
+manual pause. Account/project mapping is fixed per configured account.
+Broad automatic classification, clustering, semantic contradictions, persistent
+vectors, automatic embedding scheduling and automatic project selection are
+unfinished. No live Open WebUI server was available. Real GPU identity/driver
+could not be verified. Windows service transport, macOS service validation,
+tray behavior and secure unattended unlock remain unfinished. The user must
+unlock again after service restart or idle expiry. There is no mandatory cloud
+or paid API. No claim of a complete automatic memory product is made.
+
+DATA AND UPGRADE
+Back up with the previous client before upgrading. Schema 7 is incompatible
+with older clients. Restore a pre-upgrade encrypted snapshot to a fresh path
+for downgrade. Restored/snapshot automation permissions are disabled until
+explicitly configured again. Never send the entire vault to a provider.
+
+FINAL LOCAL BUILD
+The local package builder records its exact commit in REVISION and hashes in
+SHA256SUMS under target/packages/Mnemos-0.3.0-alpha.1-<commit-prefix>.
+Refer to the final build review beside the archive for checks of that exact
+artifact. These local artifacts are not automatically uploaded to GitHub.

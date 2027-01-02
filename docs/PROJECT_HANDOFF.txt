@@ -1,3 +1,8 @@
+HISTORICAL HANDOFF FOR THE PUBLISHED 0.2 PREVIEW
+Current development is 0.3.0-alpha.1. Read docs/PROJECT_STATE.md and
+docs/automation/README.md for current behavior, launch steps and limitations.
+The record below is retained as the earlier revision snapshot.
+
 MNEMOS PROJECT HANDOFF
 Prepared on 31 December 2026
 

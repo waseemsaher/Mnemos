@@ -11,17 +11,21 @@ import { HOST, Native } from '../dist/chromium/native.js'
 
 const ids = JSON.parse(readFileSync('identifiers.json', 'utf8'))
 
-test('both MV3 artifacts have one permission and no page or background access', () => {
+test('both MV3 artifacts keep website origins optional and expose only the declared automation worker', () => {
   assert.equal(HOST, ids.host)
   for (const target of ['chromium', 'firefox']) {
     const manifest = JSON.parse(readFileSync('dist/' + target + '/manifest.json', 'utf8'))
     assert.equal(manifest.manifest_version, 3)
-    assert.equal(manifest.version, '0.2.0')
-    if (target === 'chromium') assert.equal(manifest.version_name, '0.2.0-alpha.1')
-    assert.deepEqual(manifest.permissions, ['nativeMessaging'])
+    assert.equal(manifest.version, '0.3.0')
+    if (target === 'chromium') assert.equal(manifest.version_name, '0.3.0-alpha.1')
+    assert.deepEqual(manifest.permissions, ['nativeMessaging', 'storage', 'scripting'])
+    assert.equal(manifest.options_ui.page, 'automation.html')
+    assert.ok(manifest.optional_host_permissions.includes('https://chatgpt.com/*'))
+    assert.ok(!manifest.optional_host_permissions.includes('<all_urls>'))
+    assert.ok(manifest.background)
     assert.equal(manifest.incognito, 'not_allowed')
     assert.match(manifest.content_security_policy.extension_pages, /connect-src 'none'/)
-    for (const key of ['background', 'web_accessible_resources', 'content_scripts', 'host_permissions', 'optional_permissions', 'externally_connectable']) {
+    for (const key of ['web_accessible_resources', 'content_scripts', 'host_permissions', 'optional_permissions', 'externally_connectable']) {
       assert.ok(!(key in manifest))
     }
     if (target === 'firefox') assert.equal(manifest.browser_specific_settings.gecko.id, ids.firefoxId)

@@ -1,3 +1,4 @@
+import { Automation } from "./Automation"
 import { useState, type ReactNode } from "react"
 import {
   Archive,
@@ -88,6 +89,7 @@ export function Settings() {
         }
       />
       <fieldset className="settings-list" disabled={busy}>
+        <Automation />
         <Card title={t("Appearance and behavior", "المظهر والسلوك")} icon={SlidersHorizontal}>
           <Row title={t("Theme", "المظهر")}>
             <select

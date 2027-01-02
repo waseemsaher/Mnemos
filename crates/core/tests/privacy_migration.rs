@@ -36,7 +36,12 @@ fn legacy(path: &Path, directory: &Path) -> Result<()> {
     // physical layout. Set older flags and labels on our disposable fixture.
     let db = inspect(path)?;
     db.execute_batch(
-        r#"PRAGMA user_version=5;
+        r#"DROP TABLE automation_suppressed; DROP TABLE automation_tombstones;
+           DROP TABLE automation_claims; DROP TABLE automation_audit;
+           DROP TABLE automation_revisions; DROP TABLE automation_messages;
+           DROP TABLE automation_conversations; DROP TABLE automation_sources;
+           DROP TABLE automation_grants; ALTER TABLE metadata DROP COLUMN automation_epoch;
+           PRAGMA user_version=5;
            UPDATE files SET name='cookies.txt' WHERE id=1;
            UPDATE conversations SET title='cookies.txt' WHERE id=1;
            UPDATE messages SET content='{"password":"SampleOrange"}' WHERE conversation=4;
@@ -120,7 +125,7 @@ fn private_upgrade_keeps_originals_and_provenance_but_removes_shareable_copies()
     let db = inspect(&path)?;
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?,
-        6
+        7
     );
     assert_eq!(
         db.query_row("SELECT count(*) FROM handoff_receipts", [], |r| r

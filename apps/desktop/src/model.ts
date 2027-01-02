@@ -159,7 +159,24 @@ type Scope = { project?: number }
 export type Filters = Scope & { source?: string; since?: number }
 
 // Each allowed operation has one input and one response type.
+export type AutomationReport = {
+  audit_events: number
+  grants: {
+    id: number
+    origin: string
+    account: string
+    project: number
+    mode: string
+    capture: boolean
+    enabled: boolean
+    conversations: number
+    memories: number
+    updated: number | null
+  }[]
+}
 export type Queries = {
+  automation_status: [Record<string, never>, AutomationReport]
+
   privacy: [{ mode?: Profile }, PrivacyReport]
   projects: [undefined, Project[]]
   memories: [PageRequest & Scope, Memory[]]
@@ -180,6 +197,7 @@ export type Queries = {
   verify: [undefined, { ok: true }]
 }
 export type Operations = Queries & {
+  pause_automation: [{ id: number }, { paused: boolean }]
   confirm_handoff: [
     { options: HandoffOptions; review: string },
     { confirmed: true; sources: number; estimated_tokens: number; expires: number },

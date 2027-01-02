@@ -1,3 +1,4 @@
+import type { AutomationGrant } from './automation-types.js'
 import type { Source } from './adapters.js'
 
 // Only the popup holds this port. No service worker, browser storage or page script.
@@ -22,6 +23,9 @@ export type ContextRequest = {
 }
 type Request =
   | { op: 'hello' }
+  | { op: 'lock' }
+  | { op: 'automation_configure'; grant: AutomationGrant }
+  | { op: 'automation'; request: Record<string, unknown> }
   | { op: 'unlock'; mode: Mode; passphrase: string }
   | { op: 'recent_projects' }
   | { op: 'project_info'; project: number }
@@ -38,7 +42,10 @@ export type Hit = {
 }
 
 interface Results {
-  hello: { protocol: number }
+  hello: { protocol: number; service?: boolean; locked?: boolean; uptime_seconds?: number; successful_backups?: number; failed_backups?: number }
+  lock: { locked: boolean }
+  automation_configure: { id: number; enabled: boolean }
+  automation: Record<string, unknown>
   unlock: Project[]
   recent_projects: Project[]
   project_info: Policy

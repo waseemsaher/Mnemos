@@ -1,5 +1,10 @@
 # Performance measurements
 
+## 0.3 automation development milestone
+
+The real Unix service and encrypted-vault fixture measured 50 requests at about 7.18 ms median and 8.26 ms p95, with 18.4 MiB RSS. A two-second idle sample recorded 0% CPU. This small test is not representative of a large personal archive or sustained activity. An authorized fictional generation on the existing Ollama model took 10.03 seconds and reported 2.67 GiB peak VRAM. GPU identity could not be verified through the driver. No model download occurred. See [conditions and test boundaries](automation/VERIFICATION.md) and [aggregate measurements](benchmarks/automation-linux.json).
+
+
 ## Schema 6 with the revised privacy checks
 
 The [raw results for the core in 8a15b5e](benchmarks/linux-8a15b5e.jsonl) include CPU time, input size and p50, p95 and p99 for each repeated query. This December 31, 2026 run used an AMD Ryzen 5 5625U with 12 logical CPUs, 15,324 MiB of RAM, the performance governor, x86-64 Omarchy Linux 7.3.6-17-omarchy, Rust 1.101.0 and the locked release build. Each synthetic process had a 512 MiB address-space limit. The benchmark creates a fresh encrypted database at each size. It excludes migration of an existing vault, rendering and model inference. Other development processes shared the host. Power settings differed from the earlier run, so timing differences cannot be attributed to code alone.

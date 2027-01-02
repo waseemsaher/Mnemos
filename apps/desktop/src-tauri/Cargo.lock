@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-core"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
  "csv",
@@ -1906,7 +1906,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-desktop"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "mnemos-core",
  "mnemos-providers",
@@ -1921,7 +1921,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-importers"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
  "csv",
@@ -1937,7 +1937,7 @@ dependencies = [
 
 [[package]]
 name = "mnemos-providers"
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
  "clap",

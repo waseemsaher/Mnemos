@@ -63,3 +63,7 @@ A shared set of [fictional test strings](../tests/fixtures/assignment-patterns.j
 ## 015 · Idle lock during browser I/O
 
 The native process hands one request and response at a time between its I/O thread and vault owner. Neither a partially delivered request nor a browser blocked on its output pipe can keep the vault thread waiting indefinitely. An authorized database operation can still finish. The popup also clears its draft on its own timer.
+
+## 014 · Explicit automation scopes
+
+The owner authorized automatic capture and composer insertion after initial consent. Schema 7 separates that consent from manual browser permissions. Account/origin grants have one fixed project and explicit source edges. Retrieval filters source provenance before ranking. Missing visible identity or unstable message identifiers pause capture. The service has no TCP listener and starts locked. A browser extension cannot configure grants from a content script. Automatic extraction records conservative user statements, never confirmed facts or assistant suggestions. Source deletions have tombstones, owner edits survive supersession and restored backups require new grants. The current milestone does not implement general semantic memory or claim live provider compatibility.

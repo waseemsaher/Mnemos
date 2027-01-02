@@ -1,6 +1,6 @@
 # Project state
 
-**0.2.0-alpha.1** is the desktop developer preview in progress. The [first public alpha](https://github.com/waseemsaher/Mnemos/releases/tag/v0.1.0-alpha.1) is the earlier CLI, native host and experimental browser workflow. Check [releases](https://github.com/waseemsaher/Mnemos/releases) for packaged revisions. There is no stable release.
+**0.3.0-alpha.1** is the local automation developer preview in progress. The [automation guide](automation/README.md) describes implemented behavior, provider fixtures and unfinished work. The [first public alpha](https://github.com/waseemsaher/Mnemos/releases/tag/v0.1.0-alpha.1) is the earlier CLI, native host and experimental browser workflow. Check [releases](https://github.com/waseemsaher/Mnemos/releases) for packaged revisions. There is no stable release.
 
 ## Verified work
 
@@ -41,6 +41,10 @@ A rehearsal with the 6168cb3 Linux archive checked all 96 files and ran the comp
 
 The earlier [CI run](https://github.com/waseemsaher/Mnemos/actions/runs/53014625642) passed the audit, browser, Linux desktop, Linux Rust and macOS Rust jobs. Windows generated a doubled carriage return in the transcript test input during checkout. Revision 4e947af makes both line ending examples explicit. Check the [current run](https://github.com/waseemsaher/Mnemos/actions) for the exact revision before publishing. Release archives require a fresh run of the [checklist](NEXT_STEPS.md).
 
+## Automation development validation
+
+The schema 7 development workspace passed 132 Rust tests and strict Clippy. The desktop renderer passed 20 Chromium workflows. The Unix service passed real encrypted persistence, timer backup and restore, lock, restart and revocation checks with synthetic data. Read the [automation verification record](automation/VERIFICATION.md) for browser fixture boundaries, measured local inference and unfinished functionality. Live cloud provider accounts were not tested.
+
 ## Reproduce and continue
 
-Use the [README](../README.md), [development checks](DEVELOPMENT.md), [known issues](KNOWN_ISSUES.md) and [next steps](NEXT_STEPS.md). The primary Rust workspace and Tauri use separate locks. Keep the host, browser extension, desktop and CLI at matching revisions. Current database schema is 6. Vault application ID is 0x4d4e454d. Supported older databases are migrated on unlock. Back up using the previous client before upgrading. Downgrade by restoring a pre-upgrade snapshot to a new location. Never use private data for public tests.
+Use the [README](../README.md), [development checks](DEVELOPMENT.md), [known issues](KNOWN_ISSUES.md) and [next steps](NEXT_STEPS.md). The primary Rust workspace and Tauri use separate locks. Keep the host, browser extension, desktop and CLI at matching revisions. Current database schema is 7. Vault application ID is 0x4d4e454d. Supported older databases are migrated on unlock. Back up using the previous client before upgrading. Downgrade by restoring a pre-upgrade snapshot to a new location. Never use private data for public tests.

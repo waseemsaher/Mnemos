@@ -66,3 +66,7 @@ Use `portable`, `verify_portable`, `import_portable`, `incremental`, `verify_inc
 ### Manual continuation receipts
 
 The owner-only `handoff` operation accepts context fields plus `destination` (local thread alias), optional `retained`, `valid_minutes` and `confirm_shared`. Without confirmation it returns the exact context, references, count of omitted excerpts and a review digest if nonempty. With a matching digest it records the owner’s statement and returns an expiry. `clear_handoffs` takes a project and destination. `privacy` includes `confirmed_handoffs` and `confirmed_tokens`. See the [workflow and limits](CONTEXT.md).
+
+### Automation, schema 7
+
+Trusted owners can read automation_status and pause_automation with an id. configure_automation accepts the typed Grant in crates/core/src/automation.rs. It is a separate owner control plane. Restricted automation_request accepts only status, cursor, capture and context with a validated Scope. Native Messaging exposes automation_configure only to its unlocked Review session. The extension worker accepts configuration only from its own setup page. Content-script origin is bound from the browser sender. See automation/README.md for fields, limits, source filtering and recovery. No paths, generic dispatcher or executable tools are exposed to page content.

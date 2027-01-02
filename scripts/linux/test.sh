@@ -10,9 +10,9 @@ tmp=$(mktemp -d /tmp/mnemos-install-test.XXXXXXXX)
 trap 'find "$tmp" -xdev -depth -delete' EXIT
 trap 'exit 1' HUP INT TERM
 release="$tmp/Mnemos test package"
-version=0.2.0-alpha.1
+version=0.3.0-alpha.1
 desktop_id=io.github.waseemsaher.mnemos.desktop
-bins=(mnemos mnemos-native mnemos-mcp mnemos-local mnemos-desktop)
+bins=(mnemos mnemos-native mnemos-mcp mnemos-local mnemos-desktop mnemos-service mnemos-service-client)
 checks=0
 current='initialization'
 trap 'printf "Test failed during %s at line %s\n" "$current" "$LINENO" >&2' ERR
@@ -56,6 +56,7 @@ checksums() {
 
 mkdir -p "$release"/{bin,notices,extension/{chromium,firefox,scripts},share/icons}
 cp -- "$source_dir"/{install,uninstall}.sh "$release/"
+cp -- "$source_dir/service.py" "$release/service.py"
 for name in "${bins[@]}"; do
     printf 'fictional binary %s\n' "$name" > "$release/bin/$name"
 done

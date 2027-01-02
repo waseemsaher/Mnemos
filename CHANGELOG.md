@@ -2,6 +2,14 @@
 
 Versions follow SemVer. Pre-release builds are for evaluation. Keep original data and test a fresh restore.
 
+## 0.3.0-alpha.1 · Automation developer preview
+
+- Added encrypted per-origin/account/project consent, explicit source grants, incremental visible-message capture, edited-message revisions and deletion tombstones in schema 7.
+- Added a conservative offline user-statement extractor and scoped automatic lexical retrieval. Owner revisions remain protected. Broader extraction and vector automation remain unfinished.
+- Added optional Chromium and Firefox background workers, setup, modular DOM adapters, reviewed/automatic composer attachment and a visible context panel. Live provider compatibility is unverified.
+- Added a locked-at-start Unix service, native bridge, timed encrypted snapshots and optional systemd user setup. No service or model is installed automatically.
+- Added desktop account status and pause controls, browser/service fixtures and migration/recovery checks. Local Ollama namespaces now support the existing installed model with bounded context and thinking disabled.
+
 ## 0.2.0-alpha.1 · Linux preview
 
 - Schema 6 rechecks existing shareable records and removes newly protected file text from search. Close all older clients and make a verified encrypted snapshot with the previous version first.

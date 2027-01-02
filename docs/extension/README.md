@@ -1,12 +1,12 @@
 # Mnemos in your browser
 
-The experimental popup saves pasted text, searches the default local vault, and prepares editable context for another conversation. Its only browser permission is `nativeMessaging`. The extension has no page access, background worker, network client, clipboard reader running in the background, or model. Opening the popup starts a local Rust process. Closing the popup closes its port.
+The popup preserves manual capture, search and reviewed copying. Version 0.3 adds an [optional automation worker and provider adapters](../automation/README.md). The required permissions are nativeMessaging, storage and scripting. Website origins remain optional and are requested through setup. Automatic capture and attachment require separate encrypted grants. There is no network client or model in the extension. A regular popup port remains independent of page scripts. The optional service bridge keeps the vault session outside the popup's lifetime.
 
 | Search in Arabic | Review a draft in English |
 | --- | --- |
 | ![Arabic search returning a synthetic storage decision](search-ar.png) | ![Editable continuation preview with a token estimate](review.png) |
 
-Both images show the built Chromium popup page with a fictional encrypted vault. See the [English search view](search.png) for the same result. Package `0.2.0-alpha.1` uses numeric manifest version `0.2.0` in both browsers and exposes the full prerelease label in Chromium’s `version_name`.
+Both images show the built Chromium popup page with a fictional encrypted vault. See the [English search view](search.png) for the same result. Package `0.3.0-alpha.1` uses numeric manifest version `0.3.0` in both browsers and exposes the full prerelease label in Chromium’s `version_name`.
 
 ## Build and install on Linux
 

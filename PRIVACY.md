@@ -16,9 +16,13 @@ Mnemos reads the imports you select and stores them in a vault on the local file
 - [MCP](docs/mcp/README.md) requires opt-in. Its caller can see tool descriptions and returned data and may send them to an AI service. Only use this boundary with clients you trust. Expiring a grant leaves prior results outside Mnemos.
 - An approved [local inference request](docs/providers/README.md) goes to a loopback process you control. Its own logging and network behavior are outside Mnemos. The default core requires no AI, network client or background service.
 
+## Automatic memory consent
+
+The [automation preview](docs/automation/README.md) stores per-origin, hashed-account and project consent in the encrypted vault. Capture does not imply sharing. Sources require an explicit grant and sensitive records stay excluded. Automated user statements remain unconfirmed. Visible account identity is supplied by the provider page and is not independent authentication. A background service holds an unlocked vault in memory until lock, expiry or exit. It does not persist the passphrase. Backups disable automation consent, and deleted captured conversations have synchronization tombstones. Earlier disclosed page and clipboard copies cannot be recalled.
+
 ## Upgrading an older vault
 
-Close all older clients first. Make and verify a separate encrypted backup before opening the vault with the new version. Schema 6 rechecks previously shareable conversations and memories locally. Recognized assignments and some personal details cause the whole record to become sensitive. Review blocked records locally and create a redacted copy to share. The detector is a heuristic. It can miss private details and flag harmless text.
+Close all older clients first. Make and verify a separate encrypted backup before opening the vault with the new version. Schema 7 adds automation state, while the schema 6 migration rechecks previously shareable conversations and memories locally. Recognized assignments and some personal details cause the whole record to become sensitive. Review blocked records locally and create a redacted copy to share. The detector is a heuristic. It can miss private details and flag harmless text.
 
 Recognized credential files, including common cookie exports and environment files, are refused on import. If already managed in an older vault, the original and its identical attachment copies remain in encrypted storage. Their extracted file text is removed from search and protected bytes are omitted from portable ZIPs. Explicit extraction to a plaintext file remains an owner action. A dependent memory retains a private reference to the source. Use an encrypted snapshot for complete recovery.
 

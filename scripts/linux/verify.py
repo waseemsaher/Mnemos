@@ -91,7 +91,7 @@ def verify(package, home, install):
         require(not vault.exists(), "installer created a vault")
         require((data / "applications/io.github.waseemsaher.mnemos.desktop").is_file(),
                 "missing application launcher")
-    for name in ("mnemos", "mnemos-local", "mnemos-native", "mnemos-mcp", "mnemos-desktop"):
+    for name in ("mnemos", "mnemos-local", "mnemos-native", "mnemos-mcp", "mnemos-desktop", "mnemos-service", "mnemos-service-client"):
         binary = binaries / name
         require(os.access(binary, os.X_OK), f"missing executable {name}")
         require(fingerprint(binary) == fingerprint(package / "bin" / name), "changed executable")

@@ -88,7 +88,7 @@ try {
   cpSync(resolve('dist/firefox'), folder, { recursive: true })
   const manifestPath = join(folder, 'manifest.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  manifest.background = { scripts: ['launch-test.js'] }
+  manifest.background = { scripts: [...manifest.background.scripts, 'launch-test.js'], type: 'module' }
   writeFileSync(manifestPath, JSON.stringify(manifest))
   writeFileSync(join(folder, 'launch-test.js'),
     "browser.runtime.onInstalled.addListener(() => browser.tabs.create({ url: browser.runtime.getURL('popup.html') }))")

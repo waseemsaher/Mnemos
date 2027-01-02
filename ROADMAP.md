@@ -6,7 +6,7 @@ Track acceptance work in [GitHub milestones](https://github.com/waseemsaher/Mnem
 | --- | --- | --- |
 | 0.1 | Import, organize, search, back up and restore to a fresh encrypted vault | Alpha workflow verified |
 | 0.2 | Tauri dashboard, projects, conversations, files, settings, bilingual navigation, independent recovery | Linux developer preview. Isolated native and renderer tests cover different revisions |
-| 0.3 | Opt-in browser workflow via Native Messaging | Experimental bilingual popup with manual capture, search and copy |
+| 0.3 | Opt-in browser workflow via Native Messaging | Automation developer preview with encrypted consent, bounded capture, fixed project routing, lexical retrieval, visible composer context and a Unix service. Live provider validation and broader memory automation remain open |
 | 0.4 | Hierarchical context, explicit memories, relevance and deduplication | Typed memories, bilingual retrieval, source references, budgets, aliases, corrections and confirmed per-chat handoffs implemented |
 | 0.5 | User permissions, revocation, session controls and privacy accounting | Project and category grants, expiry, exclusions, idle lock and incognito tested. Schema 6 protects previously indexed data. Additional accounting and independent audit pending |
 | 0.6 | Opt-in MCP tools | Scoped stdio and SDK tests implemented. Client-specific verification pending |

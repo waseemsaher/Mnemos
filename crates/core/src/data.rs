@@ -22,6 +22,7 @@ pub(crate) fn project_exists(db: &Connection, id: i64) -> Result<()> {
 }
 
 pub(crate) fn touch(db: &Connection, id: i64) -> Result<()> {
+    crate::automation::bump(db)?;
     db.execute("UPDATE projects SET updated=unixepoch() WHERE id=?", [id])?;
     Ok(())
 }
@@ -95,6 +96,7 @@ pub(crate) fn contains_sensitive_text(db: &Connection, id: i64) -> Result<bool> 
 }
 
 pub(crate) fn sensitivity(db: &Connection, id: i64, sensitive: bool) -> Result<()> {
+    crate::automation::bump(db)?;
     if sensitive {
         for child in crate::memory::derived(db, id)? {
             crate::memory::restrict(db, child)?;
@@ -297,6 +299,16 @@ pub(crate) fn save_file(
 }
 
 fn remove(db: &Connection, id: i64) -> Result<()> {
+    crate::automation::bump(db)?;
+    db.execute("INSERT OR IGNORE INTO automation_tombstones SELECT grant_id,remote,branch FROM automation_conversations WHERE conversation=?", [id])?;
+    let denied: Option<(i64,String)> = db.query_row("SELECT ac.grant_id,m.content FROM automation_claims ac JOIN messages m ON m.conversation=ac.memory WHERE ac.memory=?", [id], |r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    if let Some((grant, body)) = denied {
+        db.execute(
+            "INSERT OR IGNORE INTO automation_suppressed VALUES(?,?)",
+            params![grant, checksum(body.as_bytes())],
+        )?;
+    }
+
     // Sources cannot be claims themselves. Remove linked claims and old versions too.
     for child in crate::memory::derived(db, id)? {
         unindex(db, child)?;

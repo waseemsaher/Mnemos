@@ -45,8 +45,8 @@ export function explain(error: unknown, t: Translate) {
       )
     case "model":
       return t(
-        "Use an installed local model in name:tag format. Remote names and paths are unsupported.",
-        "استخدم نموذجًا محليًا مثبّتًا بصيغة name:tag. لا تُقبل الأسماء البعيدة أو المسارات.",
+        "Use an installed local model in name:tag or namespace/name:tag format. Remote hosts and file paths are unsupported.",
+        "استخدم نموذجًا محليًا مثبّتًا بصيغة name:tag أو namespace/name:tag. لا تُقبل المضيفات البعيدة أو مسارات الملفات.",
       )
     case "scope":
       return t(

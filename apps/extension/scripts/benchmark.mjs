@@ -61,7 +61,7 @@ async function browserCase(enabled) {
     await page.keyboard.type('synthetic text only '.repeat(10))
     const samples = await page.evaluate(() => window.samples)
     assert.equal(samples.length, 200)
-    assert.equal(context.serviceWorkers().length, 0)
+    assert.equal(context.serviceWorkers().length, enabled ? 1 : 0)
     if (enabled) {
       // Only after capturing idle measurements, prove that this extension was loaded.
       await page.goto(origin + 'popup.html')

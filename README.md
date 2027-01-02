@@ -10,9 +10,9 @@ Keep a searchable, encrypted copy of your AI conversations and project files on 
 
 [Desktop](docs/desktop/README.md) · [Quick start](#quick-start) · [Browser](docs/extension/README.md) · [Privacy](PRIVACY.md) · [Recovery](docs/portable/README.md) · [Benchmarks](docs/BENCHMARKS.md)
 
-> **0.2.0-alpha.1 · Development preview**
+> **0.3.0-alpha.1 · Automation development preview**
 >
-> These instructions describe the current source. [Published releases](https://github.com/waseemsaher/Mnemos/releases) have their own versioned instructions. Close all earlier clients and keep an encrypted backup before opening an older vault. [Schema 6](PRIVACY.md#upgrading-an-older-vault) checks previously shareable records on first unlock. Newer clients migrate it in place, and older clients refuse newer schemas. Use fictional data while evaluating Mnemos. There has been no independent security audit.
+> These instructions describe the current source. [Published releases](https://github.com/waseemsaher/Mnemos/releases) have their own versioned instructions. Close all earlier clients and keep an encrypted backup before opening an older vault. [Schema 7](docs/automation/README.md#schema-and-recovery) adds encrypted automation consent and synchronization state. Earlier privacy checks are retained. Newer clients migrate it in place, and older clients refuse newer schemas. Use fictional data while evaluating Mnemos. There has been no independent security audit.
 
 [![Mnemos running on Linux with a fictional trail project, its conversations and an encrypted backup](docs/desktop/overview.png)](docs/desktop/README.md)
 
@@ -58,7 +58,7 @@ The desktop uses Tauri and the system webview. The [desktop guide](docs/desktop/
 
 ## Browser handoff
 
-The optional extension opens only when you use it. Paste a passage, search one project, review the draft and copy approved text. It has no website permissions. [Set up your browser and native host](docs/extension/README.md).
+The extension retains the manual popup and adds [opt-in automatic capture and context](docs/automation/README.md). Website access is optional and granted during setup. Account identity and stable message IDs are required, and live provider compatibility remains experimental. [Set up your browser and native host](docs/extension/README.md).
 
 | Find an earlier decision | Review what leaves the vault |
 | --- | --- |
@@ -78,6 +78,8 @@ mnemos --version
 ```
 
 The first build downloads dependencies. Use `cargo build --locked -p mnemos-cli` and run `target/debug/mnemos` if you prefer to keep the binary in this checkout.
+
+See [the automation guide](docs/automation/README.md) for the service, setup, integration matrix and current limits.
 
 ## Quick start
 
@@ -154,11 +156,11 @@ target/release/mnemos-local hardware
 | JSON, JSONL, Markdown, TXT, timestamped chat | Implemented | Synthetic imports, speaker and time preservation, JSON round trips |
 | ChatGPT and Claude export readers | Experimental | Synthetic export layouts only. No automatic account access |
 | Legacy migration ZIP | Experimental | Synthetic BOM inventory, protected files and independent restore |
-| Browser popup | Experimental | [Manual transfer](docs/extension/README.md) on Linux Chromium, Chrome for Testing and Firefox |
+| Browser popup and automation | Experimental | [Manual transfer](docs/extension/README.md) on Linux Chromium, Chrome for Testing and Firefox |
 | Tauri desktop | Linux preview | Isolated Wayland session and native dialogs. Windows and macOS desktop builds are unverified |
 | Other AI platforms | Manual | Read and paste plain text where permitted |
 | MCP | Experimental | Linux stdio tests and official Python SDK interoperability. Named client examples remain unverified |
-| Ollama | Experimental | Synthetic loopback runtime. No live model quality or compatibility claim |
+| Ollama | Experimental | Synthetic integration suite and one installed Qwen 3.5 4B model tested locally. Other model quality and compatibility remain unverified |
 
 Check the [format guide](docs/importers/README.md) for supported branches, omissions, limits and how to reproduce the large migration test. A provider export is a local snapshot. It does not synchronize an account or transfer provider-side settings.
 

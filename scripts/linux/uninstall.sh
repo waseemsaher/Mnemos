@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 export PATH=/usr/bin:/bin LC_ALL=C
 unset CDPATH
-readonly version=0.2.0-alpha.1
+readonly version=0.3.0-alpha.1
 readonly desktop_id=io.github.waseemsaher.mnemos.desktop
 
 fail() { printf 'Mnemos removal stopped. %s\n' "$*" >&2; exit 1; }
@@ -86,10 +86,10 @@ while IFS= read -r line || [[ -n $line ]]; do
         uninstall.sh|bin/mnemos) perm=700 ;;
         notices/*) ;;
         "share/$desktop_id") [[ $desktop == yes && $mode == full ]] || fail 'Unexpected menu entry.' ;;
-        bin/mnemos-native|bin/mnemos-mcp|bin/mnemos-local|bin/mnemos-desktop)
+        bin/mnemos-native|bin/mnemos-mcp|bin/mnemos-local|bin/mnemos-desktop|bin/mnemos-service|bin/mnemos-service-client)
             [[ $mode == full ]] || fail 'Unexpected program.'
             perm=700 ;;
-        share/icons/mnemos.png|extension/chromium/*|extension/firefox/*|extension/scripts/register.mjs|extension/identifiers.json|scripts/register.mjs|identifiers.json)
+        service.py|share/icons/mnemos.png|extension/chromium/*|extension/firefox/*|extension/scripts/register.mjs|extension/identifiers.json|scripts/register.mjs|identifiers.json)
             [[ $mode == full ]] || fail 'Unexpected resource.' ;;
         *) fail 'Unknown receipt entry.' ;;
     esac
@@ -103,7 +103,7 @@ while IFS= read -r line || [[ -n $line ]]; do
     done
 done < SHA256SUMS
 bins=(mnemos)
-if [[ $mode == full ]]; then bins+=(mnemos-native mnemos-mcp mnemos-local mnemos-desktop); fi
+if [[ $mode == full ]]; then bins+=(mnemos-native mnemos-mcp mnemos-local mnemos-desktop mnemos-service mnemos-service-client); fi
 [[ -n ${hashes[uninstall.sh]+present} && -n ${expected[notices]+present} ]] || fail 'Incomplete receipt.'
 links=()
 targets=()

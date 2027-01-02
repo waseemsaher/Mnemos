@@ -1,0 +1,34 @@
+{
+  "at_utc": "2026-12-31T20:13:45+00:00",
+  "build": "development executables, Linux x86_64",
+  "version": "0.3.0-alpha.1",
+  "schema": 7,
+  "service": {
+    "integration": "real Unix service and encrypted vault, synthetic conversations",
+    "requests": 50,
+    "retrieval_ms": {
+      "p50": 7.18215799133759,
+      "p95": 8.259198002633639
+    },
+    "service_memory": "VmRSS:\t   18860 kB",
+    "idle_cpu_percent_one_core": 0.0,
+    "idle_sample_seconds": 2,
+    "vault_bytes": 241664,
+    "backup_timer": true,
+    "persistence": true,
+    "locked_at_restart": true,
+    "revocation": true
+  },
+  "ollama": {
+    "version": "0.40.7",
+    "model": "sachasayan/interimlabs-huihui-qwen3.5-4b-abliterated:q4_k_m",
+    "input": "fictional map project only",
+    "status": "local_ai",
+    "elapsed_seconds": 10.03,
+    "reported_peak_vram_bytes": 2864887889,
+    "reported_model_size_bytes": 2864887889,
+    "context_length": 2048,
+    "gpu_identity": "not verified with nvidia-smi",
+    "models_downloaded": false
+  }
+}
