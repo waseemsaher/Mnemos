@@ -491,6 +491,7 @@ dependencies = [
  "mnemos-core",
  "mnemos-importers",
  "rpassword",
+ "serde",
  "serde_json",
  "tempfile",
  "zeroize",
