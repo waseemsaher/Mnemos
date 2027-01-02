@@ -181,13 +181,12 @@ try {
   const before = (await cli('stats')).messages
   await wait(5500)
   assert.equal((await cli('stats')).messages, before, 'duplicate capture')
-  await page.fill(
-    '#prompt-textarea',
-    'Please give me concise answers for this task'
-  )
+  const literalPrompt =
+    'Please give me concise answers for this task\n\n<mnemos-memory>\nThis user-written source example must be preserved.\n</mnemos-memory>'
+  await page.fill('#prompt-textarea', literalPrompt)
   await until(
     async () =>
-      (await page.inputValue('#prompt-textarea')).includes('<mnemos-memory>'),
+      (await page.inputValue('#prompt-textarea')).startsWith(literalPrompt + '\n\n<mnemos-memory>'),
     'automatic context attachment failed'
   )
   assert.match(
@@ -196,7 +195,12 @@ try {
   )
   assert.equal(
     await page.locator('#prompt-textarea').evaluate((n) => n.selectionStart),
-    'Please give me concise answers for this task'.length
+    literalPrompt.length
+  )
+  assert.ok(
+    (await page.inputValue('#prompt-textarea')).startsWith(
+      literalPrompt + '\n\n<mnemos-memory>'
+    )
   )
   // Editing a captured user statement supersedes its extracted claim.
   await page

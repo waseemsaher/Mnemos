@@ -3,7 +3,6 @@ import {
   accountIdentity,
   hashAccount,
   snapshot,
-  stripAttachedContext,
   composerFor,
   utf8Clip,
   visible,
@@ -136,6 +135,14 @@ declare const chrome: {
         ? composer.value
         : (composer?.innerText ?? '')
     }
+    function promptText(): string {
+      const value = text()
+      // Only remove the exact suffix inserted by this script instance.
+      // User-written examples can legitimately contain the same delimiters.
+      return attached && value.endsWith(attached)
+        ? value.slice(0, -attached.length)
+        : value
+    }
     function write(value: string): boolean {
       if (!composer) return false
       if (composer instanceof HTMLTextAreaElement) {
@@ -218,7 +225,7 @@ declare const chrome: {
       const requestedEdit = lastDraftEdit
       const requestedScope = { ...scope }
       const requestedUrl = location.href
-      const original = stripAttachedContext(text())
+      const original = promptText()
       // Recheck live vault policy immediately before exposing context to the page.
       const reply = await chrome.runtime.sendMessage({
         type: 'auto:context',
@@ -226,11 +233,7 @@ declare const chrome: {
         query: utf8Clip(original, 512, true),
         budget: 500
       })
-      if (
-        reply.ok !== true ||
-        !reply.context ||
-        stripAttachedContext(text()) !== original
-      ) {
+      if (reply.ok !== true || !reply.context || promptText() !== original) {
         detach()
         return
       }
@@ -265,7 +268,7 @@ declare const chrome: {
     }
     remove.onclick = () => {
       detach()
-      lastQuery = stripAttachedContext(text())
+      lastQuery = promptText()
       status.textContent = 'Mnemos · removed / تمت الإزالة'
     }
     pause.onclick = () => {
@@ -470,7 +473,7 @@ declare const chrome: {
           status.textContent = 'Mnemos · local capture only / حفظ محلي فقط'
           return
         }
-        const draft = stripAttachedContext(text()).trim()
+        const draft = promptText().trim()
         if (
           draft.length >= 8 &&
           draft !== lastQuery &&
@@ -483,10 +486,7 @@ declare const chrome: {
             query: utf8Clip(draft, 512, true),
             budget: 500
           })
-          if (
-            reply.ok === true &&
-            stripAttachedContext(text()).trim() === draft
-          ) {
+          if (reply.ok === true && promptText().trim() === draft) {
             const identityNow = accountIdentity(adapter)
             if (
               privateConversation() ||

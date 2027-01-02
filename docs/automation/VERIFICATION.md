@@ -11,7 +11,7 @@ Linux x86-64, Rust 1.101, Node 26.15, Chromium 159 and Playwright Firefox 162.0.
 | Scenario | Evidence and limits |
 | --- | --- |
 | 1. Preference capture and extraction | Rust and browser/service fixtures capture fictional English/Arabic user statements. Assistant text is never promoted by the automatic extractor. |
-| 2. New-conversation retrieval | Chromium fixture starts a second conversation and checks the latest preference in the original draft. |
+| 2. New-conversation retrieval | Chromium fixture starts a second conversation and checks the latest preference in the original draft, including preservation of user-written attachment-marker examples. |
 | 3. Cross-provider delivery | ChatGPT-shaped to Claude-shaped and local Open WebUI-shaped fixtures, with explicit source grants. Live providers remain unverified. |
 | 4. Changed facts | Browser edits a source statement and checks supersession. Core checks owner-edited claims and returning to previous facts. Broader semantic contradictions remain unfinished. |
 | 5. Restart | Browser profile restart reconnects. Separate real service restart verifies persistence and starts locked. |
