@@ -234,3 +234,13 @@ test("profile changes invalidate the open draft without exposing its contents", 
   await click(app, "Prepare preview")
   await expect(app.getByText("The Local only profile blocks clipboard sharing.")).toBeVisible()
 })
+
+test("returning to the library reloads changes made by another client", async ({ app }) => {
+  await createVault(app)
+  await createProject(app, "Original")
+  await mutate(app, { op: "project", name: "External update", aliases: [] })
+  const project = app.locator(".rail-projects").getByText("External update")
+  await expect(project).toHaveCount(0)
+  await app.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await expect(project).toBeVisible()
+})

@@ -153,6 +153,8 @@ try {
     { env, stdio: ['ignore', 'pipe', 'pipe'] }
   )
   context = await openBrowser()
+  const existing = await context.newPage()
+  await existing.goto('https://chatgpt.com/')
   let page = await context.newPage()
   await page.goto('https://chatgpt.com/c/synthetic-1')
   let setup = await context.newPage()
@@ -196,6 +198,11 @@ try {
     await setup.locator('#active-vault').innerText(),
     /desktop-selected.vault/
   )
+  await existing
+    .locator('aside[aria-label^="Mnemos"]')
+    .waitFor({ state: 'attached', timeout: 6000 })
+  assert.equal(await existing.locator('aside[aria-label^="Mnemos"]').count(), 1)
+  await existing.close()
   const notes = await cli('memories')
   assert.equal(notes.length, 1)
   assert.equal(notes[0].status, 'stated')
@@ -400,11 +407,10 @@ try {
   await shared
     .locator('[data-testid="account-email"]')
     .evaluate((n) => n.remove())
-  await shared
-    .locator('[data-message-id$="-u1"] .whitespace-pre-wrap')
-    .evaluate((n) => {
-      n.textContent = 'I prefer shared-profile examples.'
-    })
+  await shared.locator('main').evaluate((n) => {
+    n.innerHTML =
+      '<section data-turn-key="shared" data-talvt-turn-state="complete"><div data-user-message-bubble>I prefer shared-profile examples.</div><div data-chatgpt-assistant-response data-final-response><p data-response-body>Example</p></div></section><textarea id="prompt-textarea"></textarea>'
+  })
   const beforeShared = (await cli('stats')).messages
   await wait(3500)
   assert.equal((await cli('stats')).messages, beforeShared)
@@ -478,11 +484,9 @@ try {
   )
   const afterShared = (await cli('stats')).messages
   await shared.bringToFront()
-  await shared
-    .locator('[data-message-id$="-u1"] .whitespace-pre-wrap')
-    .evaluate((n) => {
-      n.textContent = 'I prefer a revoked shared-profile statement.'
-    })
+  await shared.locator('[data-user-message-bubble]').evaluate((n) => {
+    n.textContent = 'I prefer a revoked shared-profile statement.'
+  })
   await wait(5000)
   assert.equal((await cli('stats')).messages, afterShared)
   console.log(

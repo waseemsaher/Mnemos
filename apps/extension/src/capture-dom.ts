@@ -15,17 +15,22 @@ export const siteAdapters: SiteAdapter[] = [
   {
     id: 'chatgpt',
     origin: 'https://chatgpt.com',
-    message: '[data-message-author-role]',
+    message:
+      '[data-message-author-role], [data-turn-key] [data-user-message-bubble], [data-turn-key] [data-chatgpt-assistant-response][data-final-response]',
     role: (e) => {
+      if (e.matches('[data-user-message-bubble]')) return 'user'
+      if (e.matches('[data-chatgpt-assistant-response][data-final-response]'))
+        return 'assistant'
       const role = e.getAttribute('data-message-author-role')
       return role === 'user' || role === 'assistant' ? role : undefined
     },
     body: '.markdown, .whitespace-pre-wrap',
     streaming: '[data-testid="stop-button"], [data-is-streaming="true"]',
-    composer: '#prompt-textarea',
+    composer:
+      '#prompt-textarea, [data-composer-markdown][contenteditable=true]',
     account:
       '[data-testid="accounts-profile-button"], button[aria-label="Open profile menu"], [data-testid="account-email"]',
-    conversation: /^\/c\/([^/]+)/
+    conversation: /^\/(?:g\/[^/]+\/)?c\/([^/]+)/
   },
   {
     id: 'claude',
@@ -164,6 +169,18 @@ export function privateConversation(url = new URL(location.href)): boolean {
   ].some(visible)
 }
 
+// New ChatGPT layouts group both speakers under a single turn key.
+export function messageKey(adapter: SiteAdapter, node: Element): string {
+  if (
+    adapter.id === 'chatgpt' &&
+    node.matches('[data-user-message-bubble],[data-final-response]')
+  ) {
+    const key = node.closest('[data-turn-key]')?.getAttribute('data-turn-key')
+    return key ? key + ':' + adapter.role(node) : ''
+  }
+  return node.getAttribute('data-message-id') ?? node.id
+}
+
 export function snapshot(adapter: SiteAdapter, url: URL): Snapshot | undefined {
   if (privateConversation(url)) return undefined
   const remote = adapter.conversation.exec(url.pathname)?.[1]
@@ -180,11 +197,21 @@ export function snapshot(adapter: SiteAdapter, url: URL): Snapshot | undefined {
     if (!visible(element) || element.querySelector(adapter.message)) continue
     const role = adapter.role(element)
     if (!role) continue
-    const id = element.getAttribute('data-message-id') ?? element.id
+    if (adapter.id === 'chatgpt') {
+      const state = element
+        .closest('[data-talvt-turn-state]')
+        ?.getAttribute('data-talvt-turn-state')
+      if (state && state !== 'complete') return undefined
+    }
+    const id = messageKey(adapter, element)
     // Position-based identifiers would corrupt edited and branched histories.
     if (!id || id.length > 256 || seen.has(id)) return undefined
     seen.add(id)
-    const body = element.querySelector(adapter.body) ?? element
+    const body =
+      adapter.id === 'chatgpt' &&
+      element.matches('[data-user-message-bubble],[data-final-response]')
+        ? (element.querySelector('[data-response-body]') ?? element)
+        : (element.querySelector(adapter.body) ?? element)
     const content = stripAttachedContext(markdown(body).trim())
     if (!content) continue
     const byteLength = new TextEncoder().encode(content).length

@@ -5,6 +5,11 @@ import { chromium, firefox } from 'playwright-core'
 const source = readFileSync('dist/chromium/capture-dom.js', 'utf8')
 const cases = [
   [
+    'https://chatgpt.com/g/example/c/example',
+    '<section data-turn-key="abc"><div data-talvt-turn-state="complete"><div data-user-message-bubble>أفضل SQLite offline</div><div data-chatgpt-assistant-response>Intermediate activity</div><div data-chatgpt-assistant-response data-final-response><div data-response-body><pre><code class="language-rust">let test = true;</code></pre></div></div></div></section>',
+    '[data-composer-markdown]'
+  ],
+  [
     'https://chatgpt.com/c/example',
     '<div data-message-id="u" data-message-author-role="user"><p class="whitespace-pre-wrap">أفضل SQLite offline</p></div><div data-message-id="a" data-message-author-role="assistant"><div class="markdown"><pre><code class="language-rust">let test = true;</code></pre></div></div>',
     '#prompt-textarea'

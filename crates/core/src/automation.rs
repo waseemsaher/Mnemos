@@ -309,7 +309,25 @@ fn capture_messages(
     let found:Option<(i64,i64,String)>=db.query_row("SELECT conversation,revision,digest FROM automation_conversations WHERE grant_id=? AND remote=? AND branch=?",
         params![grant,remote,branch],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
     let (conversation, revision) = if let Some((conversation, revision, old)) = found {
+        // An older adapter may have captured the chat before explicit notes were
+        // supported. Only reconsider matching user rows under current consent.
         if old == digest {
+            if extract {
+                for m in messages
+                    .iter()
+                    .filter(|m| m.role == "user" && explicit_note(&m.content))
+                {
+                    let id: Option<i64> = db.query_row(
+                        "SELECT m.id FROM automation_messages a JOIN messages m ON m.id=a.message
+                         WHERE a.conversation=? AND a.remote=? AND m.role='user' AND m.content=?
+                         AND NOT EXISTS (SELECT 1 FROM automation_claims c WHERE c.message=m.id)",
+                        params![conversation,m.id,m.content], |r| r.get(0)
+                    ).optional()?;
+                    if let Some(id) = id {
+                        extract_claim(db, grant, project, conversation, id, &m.content, true)?;
+                    }
+                }
+            }
             return Ok(json!({"accepted":true,"revision":revision,"duplicate":true}));
         }
         if expected != Some(revision) {
@@ -373,6 +391,15 @@ fn capture_messages(
         let message = if let Some((message, role, content, version, timestamp)) = previous {
             ensure!(role == m.role, "Message role changed");
             if content == m.content && (m.timestamp.is_none() || m.timestamp == timestamp) {
+                if extract
+                    && role == "user"
+                    && explicit_note(&content)
+                    && !db
+                        .prepare("SELECT 1 FROM automation_claims WHERE message=?")?
+                        .exists([message])?
+                {
+                    extract_claim(db, grant, project, conversation, message, &content, true)?;
+                }
                 continue;
             }
             db.execute("INSERT INTO automation_revisions SELECT id,?,role,content,timestamp FROM messages WHERE id=?",[version,message])?;
@@ -492,6 +519,33 @@ fn supersede(db: &Connection, id: i64) -> Result<()> {
     )?;
     Ok(())
 }
+// Keep the complete user statement as quoted data. Never execute its contents.
+fn explicit_note(body: &str) -> bool {
+    let line = body.trim();
+    if !(8..=1024).contains(&line.len()) || line.contains(['?', '؟']) {
+        return false;
+    }
+    let lower = line.to_lowercase();
+    [
+        "remember ",
+        "remember:",
+        "please remember ",
+        "please remember:",
+        "can you remember ",
+        "could you remember ",
+        "تذكر ",
+        "تذكر:",
+        "احفظ ",
+        "افتكر ",
+    ]
+    .iter()
+    .any(|prefix| {
+        lower
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.trim().chars().count() >= 4)
+    })
+}
+
 fn extract_claim(
     db: &Connection,
     grant: i64,
@@ -514,8 +568,9 @@ fn extract_claim(
         ("مشروعي ", "project", "project"),
     ];
     let line = body.trim();
+    let note = explicit_note(line);
     if !(8..=1024).contains(&line.len())
-        || line.contains('\n')
+        || (line.contains('\n') && !note)
         || line.contains('?')
         || line.contains('؟')
     {
@@ -525,13 +580,16 @@ fn extract_claim(
     let Some((_, kind, slot)) = rules
         .iter()
         .find(|(prefix, _, _)| lower.starts_with(prefix))
+        .or_else(|| note.then_some(&("", "working", "explicit-note")))
     else {
         return Ok(());
     };
     // Only comparable slots supersede one another. An unrelated preference must
     // not replace a response-style or programming-language preference.
     let fingerprint = data::checksum(line.as_bytes());
-    let slot = if *slot == "preference" {
+    let slot = if note {
+        format!("explicit-note:{}", &fingerprint[..20])
+    } else if *slot == "preference" {
         if [
             "concise",
             "detailed",
@@ -590,7 +648,7 @@ fn extract_claim(
         status: "stated".into(),
         content: line.into(),
         pinned: false,
-        sensitive: private,
+        sensitive: private || note,
         confidence: 70,
         expires: None,
         tags: vec!["automatic:user-statement".into(), slot.clone()],

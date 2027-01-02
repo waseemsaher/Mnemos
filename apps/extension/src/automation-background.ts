@@ -32,6 +32,10 @@ type API = {
     }
   }
   scripting: {
+    executeScript(options: {
+      target: { tabId: number }
+      files: string[]
+    }): Promise<unknown>
     registerContentScripts(scripts: unknown[]): Promise<void>
     unregisterContentScripts(options: { ids?: string[] }): Promise<void>
     getRegisteredContentScripts(): Promise<{ id: string }[]>
@@ -47,7 +51,11 @@ type API = {
         callback: (id: number, change: { status?: string }) => void
       ): void
     }
-    query(options: Record<string, unknown>): Promise<{ id?: number }[]>
+    query(
+      options: Record<string, unknown>
+    ): Promise<
+      { id?: number; url?: string; incognito?: boolean; discarded?: boolean }[]
+    >
     sendMessage(tab: number, message: unknown): Promise<unknown>
   }
 }
@@ -130,6 +138,25 @@ async function register() {
         persistAcrossSessions: true
       }
     ])
+    // Registration covers future navigations. Existing tabs need a one-time
+    // injection. The isolated-world guard makes repeated registration safe.
+    const tabs = await chrome.tabs.query({ url: hostPattern(origin) })
+    for (const tab of tabs) {
+      if (
+        !tab.id ||
+        tab.incognito ||
+        tab.discarded ||
+        !tab.url ||
+        new URL(tab.url).origin !== origin
+      )
+        continue
+      await chrome.scripting
+        .executeScript({
+          target: { tabId: tab.id },
+          files: ['capture-bundle.js']
+        })
+        .catch(() => {})
+    }
   }
 }
 async function revokePages() {

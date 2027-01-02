@@ -111,6 +111,18 @@ export function Workspace({ session, prefs, change, lock }: Props) {
     if (mode && clipboardMode && mode !== clipboardMode) setClipboardMode(undefined)
   }, [mode, clipboardMode])
   const refresh = useCallback(() => setRevision((r) => r + 1), [])
+  // The browser service writes to the same vault while this window is in the background.
+  useEffect(() => {
+    if (
+      incognito ||
+      modal ||
+      !["overview", "projects", "conversations", "memories", "thread"].includes(page.view)
+    )
+      return
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
+  }, [incognito, modal, page.view, refresh])
+
   const notify = useCallback((message: string, error = false) => setToast({ message, error }), [])
   const go = useCallback((next: Page) => {
     show(null)

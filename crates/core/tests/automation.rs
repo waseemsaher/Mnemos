@@ -379,3 +379,32 @@ fn automatic_delivery_keeps_directional_control_review_boundaries() -> Result<()
     assert!(v.automation_request(json!({"op":"context","scope":s,"query":"laptop","budget":200}))?["sources"].as_array().unwrap().is_empty());
     Ok(())
 }
+
+#[test]
+fn explicit_notes_are_private_and_replayed_only_with_consent() -> Result<()> {
+    let dir = tempdir()?;
+    let mut v = Vault::create(&dir.path().join("note.vault"), "fictional-orange-rain")?;
+    v.execute(json!({"op":"project","name":"Orbit"}))?;
+    let s = scope("https://chatgpt.com", 'a');
+    v.configure_automation(serde_json::from_value::<Grant>(json!({"scope":s,"project":1,"mode":"review","capture":true,"extract":false,"enabled":true,"sources":[]}))?)?;
+    let note = "Please remember: fictional names\nMoon and Lake";
+    capture(&mut v, s.clone(), None, note)?;
+    assert_eq!(v.execute(json!({"op":"memories"}))?, json!([]));
+    configure(&mut v, s.clone(), 1, vec![])?;
+    for _ in 0..2 {
+        capture(&mut v, s.clone(), None, note)?;
+    }
+    let notes = v.execute(json!({"op":"memories"}))?;
+    assert_eq!(notes.as_array().unwrap().len(), 1);
+    assert_eq!(notes[0]["sensitive"], true);
+    assert_eq!(notes[0]["status"], "stated");
+    assert_eq!(notes[0]["kind"], "working");
+    v.execute(json!({"op":"forget","conversation":notes[0]["id"]}))?;
+    capture(&mut v, s.clone(), None, note)?;
+    assert_eq!(v.execute(json!({"op":"memories"}))?, json!([]));
+    capture(&mut v, s.clone(), Some(1), "Remember what happened?")?;
+    assert_eq!(v.execute(json!({"op":"memories"}))?, json!([]));
+    capture(&mut v, s, Some(2), "تذكر اسم المشروع التجريبي")?;
+    assert_eq!(v.execute(json!({"op":"memories"}))?[0]["sensitive"], true);
+    Ok(())
+}

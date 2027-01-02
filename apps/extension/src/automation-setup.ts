@@ -92,7 +92,11 @@ async function send(value: unknown) {
 function sources() {
   select('sources').replaceChildren()
   for (const g of configured.filter(
-    (g) => g.enabled && g.project === Number(select('project').value)
+    (g) =>
+      g.enabled &&
+      (g.scope.origin !== current?.origin ||
+        g.scope.account !== current?.account) &&
+      g.project === Number(select('project').value)
   )) {
     const option = new Option(
       `${g.scope.origin} · ${scopeLabel(g)}`,
@@ -284,7 +288,9 @@ el<HTMLFormElement>('configure').onsubmit = (event) => {
   })
     .then(() => {
       configured = configured.filter(
-        (g) => JSON.stringify(g.scope) !== JSON.stringify(grant.scope)
+        (g) =>
+          g.scope.origin !== grant.scope.origin ||
+          g.scope.account !== grant.scope.account
       )
       configured.push(grant)
       render()

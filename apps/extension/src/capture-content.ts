@@ -1,5 +1,6 @@
 import {
   adapterFor,
+  messageKey,
   accountIdentity,
   hashAccount,
   snapshot,
@@ -138,9 +139,7 @@ declare const chrome: {
               adapter.role(node) &&
               !node.querySelector(adapter.message)
           )
-          .map((node) =>
-            (node.getAttribute('data-message-id') ?? node.id).slice(0, 256)
-          )
+          .map((node) => messageKey(adapter, node).slice(0, 256))
           .filter(Boolean)
       )
     }
@@ -345,6 +344,9 @@ declare const chrome: {
       characterData: true,
       attributes: true,
       attributeFilter: [
+        'data-turn-key',
+        'data-talvt-turn-state',
+        'data-final-response',
         'data-message-id',
         'data-is-streaming',
         'data-branch-id',
@@ -358,6 +360,11 @@ declare const chrome: {
             record.target instanceof Element
               ? record.target
               : record.target.parentElement
+          if (
+            record.type === 'attributes' &&
+            target?.matches('[data-turn-key],[data-talvt-turn-state]')
+          )
+            return true
           if (target?.closest(adapter.message)) return true
           return [...record.addedNodes, ...record.removedNodes].some(
             (node) =>
@@ -471,6 +478,10 @@ declare const chrome: {
           lastScanned !== quietSince
         ) {
           const captured = snapshot(adapter, new URL(location.href))
+          if (!captured && !attached)
+            status.textContent = local(
+              'Mnemos · waiting for visible messages / في انتظار الرسائل الظاهرة'
+            )
           const serialized = captured ? JSON.stringify(captured) : ''
           if (captured && serialized !== lastSnapshot) {
             let complete = true

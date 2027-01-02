@@ -14,8 +14,12 @@ export function Automation() {
       .then(setReport)
       .catch((reason) => notify(explain(reason, t), true))
   useEffect(() => {
-    void refresh()
-  }, [session.id])
+    const onFocus = () => void refresh()
+    onFocus()
+    if (session.incognito) return
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [session.id, session.incognito, prefs.language])
   async function pause(id: number) {
     setBusy(true)
     try {
@@ -56,8 +60,13 @@ export function Automation() {
               {grant.enabled ? grant.mode : t("Paused", "متوقف")}
             </p>
             <p>
-              {grant.conversations} {t("conversations", "محادثات")} · {grant.memories}{" "}
-              {t("extracted memories", "ذكريات مستخلصة")}
+              {grant.conversations}{" "}
+              {t(grant.conversations === 1 ? "conversation" : "conversations", "محادثات")} ·{" "}
+              {grant.memories}{" "}
+              {t(
+                grant.memories === 1 ? "extracted memory" : "extracted memories",
+                "ذكريات مستخلصة",
+              )}
             </p>
             {grant.updated && <p className="muted">{date(grant.updated, prefs.language)}</p>}
           </div>

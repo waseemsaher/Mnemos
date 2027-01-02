@@ -4,6 +4,7 @@ Versions follow SemVer. Pre-release builds are for evaluation. Keep original dat
 
 ## 0.3.0-alpha.1 · Automation developer preview
 
+- Updated ChatGPT capture for paired turns and final answer bodies. Reconnect authorized open tabs, refresh desktop counts on focus and recognize explicit private notes in English and Arabic.
 - Repaired setup for desktop-created custom vaults, with active-vault labeling, per-vault browser settings, capability negotiation and actionable connection errors. Added a separately acknowledged, default-off shared-account fallback for sites without a visible unique account email.
 
 - Added encrypted per-origin/account/project consent, explicit source grants, incremental visible-message capture, edited-message revisions and deletion tombstones in schema 7.
